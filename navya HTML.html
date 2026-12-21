@@ -1,0 +1,2316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deadline Domino</title>
+
+<!-- =====================================================================
+     DEADLINE DOMINO  (single file: HTML + CSS + JavaScript)
+     Six sections: Dashboard, My Tasks, Calendar, Domino Simulator,
+     Dependency Map, Recovery Plan. No libraries, no internet needed.
+     Data is saved in your browser (localStorage), same format as before.
+     ===================================================================== -->
+
+<style>
+/* ---------- 1. DESIGN TOKENS ---------- */
+:root{
+  --ink:#16213E;
+  --paper:#565662;
+  --card:#77a6ec;
+  --line:#D8DDE8;
+  --muted:#312d42;
+  --accent:#2848D8;
+  --accent-dark:#1D37A8;
+  --ivory:#FBF8EF;
+  --orange:#E8710A;
+  /* risk colours: 0 Low, 1 Medium, 2 High, 3 Critical, 4 Overdue */
+  --r0:#79f0ca; --r0bg:#acc5ec;
+  --r1:#A86F00; --r1bg:#FBF0D2;
+  --r2:#D9591F; --r2bg:#FCE4D8;
+  --r3:#C62840; --r3bg:#FADCE1;
+  --r4:#7A1230; --r4bg:#EBD3DA;
+  
+
+}
+
+
+/* ---------- 2. BASICS ---------- */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-size:15px;line-height:1.5}
+h1,h2,h3{margin:0;line-height:1.25}
+h2{font-size:1.05rem;margin-bottom:10px}
+h3{font-size:.95rem;margin-bottom:6px}
+p{margin:0 0 8px}
+small,.muted{color:var(--muted)}
+b,strong{font-weight:700}
+:focus-visible{outline:3px solid #7A95FF;outline-offset:2px}
+
+/* ---------- 3. HEADER + NAVIGATION ---------- */
+.top{background:var(--ink);color:var(--ivory);position:sticky;top:0;z-index:30}
+.top-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;
+  padding:10px 20px 4px;max-width:1320px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand h1{font-size:1.25rem}
+.brand p{margin:0;color:#B9C2DC;font-size:.82rem}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+.nav{display:flex;gap:2px;overflow-x:auto;padding:0 14px;max-width:1320px;margin:0 auto;
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.nav-btn{font:inherit;font-weight:600;font-size:.92rem;color:#C5CCE4;background:transparent;border:0;
+  border-bottom:3px solid transparent;padding:10px 14px;cursor:pointer;white-space:nowrap}
+.nav-btn:hover{color:#fff}
+.nav-btn.active{color:#fff;border-bottom-color:#FFC857}
+@media (max-width:600px){ .brand p{display:none} .top-row{padding:8px 12px 2px} }
+
+/* ---------- 4. BUTTONS ---------- */
+.btn{font:inherit;font-weight:600;font-size:.9rem;border:1px solid var(--line);background:#fff;color:var(--ink);
+  padding:8px 14px;border-radius:8px;cursor:pointer}
+.btn:hover{background:#F0F3FA}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-dark)}
+.btn.light{background:var(--ivory);border-color:var(--ivory)}
+.btn.light:hover{background:#fff}
+.btn.ghost{background:transparent;color:var(--ivory);border-color:#5A6797}
+.btn.ghost:hover{background:#243060}
+.btn.sm{padding:5px 10px;font-size:.82rem}
+.mini{font:inherit;font-size:.82rem;font-weight:600;padding:4px 10px;border-radius:6px;
+  border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.mini:hover{background:#F0F3FA}
+.mini.danger{color:var(--r3);border-color:#EBC0C8}
+.mini.danger:hover{background:var(--r3bg)}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+
+/* ---------- 5. PAGE LAYOUT ---------- */
+main{max-width:1320px;margin:0 auto;padding:16px 16px 60px}
+.view-head{margin-bottom:12px}
+.view-head h2{font-size:1.25rem;margin-bottom:2px}
+.view-head p{color:var(--muted);margin:0;font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px;min-width:0}
+.two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.two-col .card{margin-bottom:0}
+.tasks-layout{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:14px;align-items:start}
+.tasks-layout .card{margin-bottom:0}
+@media (max-width:900px){ .two-col,.tasks-layout{grid-template-columns:minmax(0,1fr)} .two-col .card{margin-bottom:14px} }
+
+/* ---------- 6. SUMMARY CARDS ---------- */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:10px;padding:10px 14px}
+.stat b{display:block;font-size:1.6rem;line-height:1.15}
+.stat span{color:var(--muted);font-size:.86rem}
+.stat.green{border-left-color:var(--r0)}
+.stat.orange{border-left-color:var(--r2)}
+.stat.red{border-left-color:var(--r3)}
+@media (max-width:700px){ .stats{grid-template-columns:repeat(2,minmax(0,1fr))} }
+
+.scenario{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:#EDF0F7}
+.scenario.ok{background:var(--r0bg)}
+.scenario.warn{background:var(--r3bg)}
+.scenario h2{margin-bottom:2px}
+.scenario p{margin:0;font-size:.93rem}
+
+/* ---------- 7. FORMS (responsive, nothing may overflow) ---------- */
+.field{display:block;margin-bottom:12px;font-weight:600;font-size:.9rem;min-width:0}
+.field input,.field select,.sim-field input,.sim-field select{
+  display:block;width:100%;max-width:100%;min-width:0;margin-top:4px;font:inherit;font-weight:400;padding:8px 10px;
+  border:1px solid #B9C1D3;border-radius:8px;background:#fff;color:var(--ink)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media (max-width:420px){ .row2{grid-template-columns:minmax(0,1fr)} }
+.check{display:flex;gap:8px;align-items:flex-start;font-size:.9rem;margin-bottom:12px}
+.check input{margin-top:3px;flex:none}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 14px;padding:8px 12px 10px;min-width:0}
+legend{font-weight:600;font-size:.9rem;padding:0 6px}
+#depList{max-height:170px;overflow:auto}
+.dep{display:flex;gap:8px;align-items:flex-start;padding:4px 0;font-size:.9rem}
+.dep input{margin-top:3px;flex:none}
+.dep span{min-width:0;overflow-wrap:anywhere}
+.dep.off{opacity:.55}
+.hint{color:var(--muted);font-size:.88rem;margin:4px 0}
+.errors{background:var(--r3bg);border:1px solid #EBA9B4;color:#7E1427;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:.9rem}
+.errors ul{margin:0;padding-left:18px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+
+/* ---------- 8. TASK LIST ---------- */
+.tasks{list-style:none;margin:0;padding:0}
+.task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.task:first-child{border-top:0}
+.task.done .tname{text-decoration:line-through;color:var(--muted)}
+.tick{width:18px;height:18px;margin-top:3px;cursor:pointer}
+.tname{font-weight:700;overflow-wrap:anywhere}
+.tmeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:.82rem;color:var(--muted);align-items:center}
+.chip{background:#EDF0F7;border-radius:6px;padding:1px 8px;font-size:.8rem;color:#38425E;display:inline-flex;gap:4px;align-items:center}
+.tside{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.tbtns{display:flex;gap:6px}
+@media (max-width:480px){ .task{grid-template-columns:auto minmax(0,1fr)} .tside{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center} }
+.lock{flex:none;vertical-align:-2px}
+
+/* ---------- 9. BADGES + BARS ---------- */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:700;white-space:nowrap}
+.b0{background:var(--r0bg);color:var(--r0)}
+.b1{background:var(--r1bg);color:var(--r1)}
+.b2{background:var(--r2bg);color:#A8420F}
+.b3{background:var(--r3bg);color:var(--r3)}
+.b4{background:var(--r4bg);color:var(--r4)}
+.badge.done{background:#E6E9F0;color:#566079}
+.badge.src{background:#FFE6CC;color:#9A4A00}
+.badge.fixed{background:var(--ink);color:#fff}
+.badge.flex{background:#E6E9F0;color:#38425E}
+.bar{height:8px;background:#E6EAF2;border-radius:99px;overflow:hidden;margin:8px 0 4px}
+.bar span{display:block;height:100%}
+.f0{background:var(--r0)} .f1{background:var(--r1)} .f2{background:var(--r2)} .f3{background:var(--r3)} .f4{background:var(--r4)}
+
+/* ---------- 10. DASHBOARD LISTS ---------- */
+.mlist{list-style:none;margin:0;padding:0}
+.mrow{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}
+.mrow:first-child{border-top:0}
+.date-tile{flex:none;width:46px;text-align:center;background:#EDF0F7;border-radius:8px;padding:3px 0}
+.date-tile b{display:block;font-size:1.1rem;line-height:1.2}
+.date-tile span{font-size:.72rem;color:var(--muted)}
+.mr-body{flex:1;min-width:0}
+.mr-title{font-weight:700;overflow-wrap:anywhere}
+.mr-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.small{font-size:.85rem;color:var(--muted)}
+
+/* ---------- 11. SIMULATOR ---------- */
+.sim-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:end}
+@media (max-width:820px){ .sim-grid{grid-template-columns:minmax(0,1fr)} }
+.sim-field label{font-weight:600;font-size:.9rem;display:block}
+.slider-wrap input[type=range]{width:100%;margin:8px 0 2px;accent-color:var(--accent)}
+.slider-val{font-weight:700}
+.sim-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.pending{color:#9A4A00;font-weight:600;font-size:.88rem}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.metric{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#FAFBFD}
+.metric b{display:block;font-size:1.4rem;line-height:1.2}
+.metric span{font-size:.82rem;color:var(--muted)}
+.metric.alert b{color:var(--r3)}
+.explain{margin:0;padding-left:20px;font-size:.93rem}
+.explain li{margin-bottom:6px}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:700px;font-size:.88rem}
+th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+th{background:#F4F6FB;border-top:0;font-size:.82rem;color:var(--muted)}
+tr.chg td{background:#FEF6F7}
+.cell-bad{color:var(--r3);font-weight:700}
+.tag-line{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
+
+/* ---------- 12. AFFECTED LIST ---------- */
+.aff{border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin-bottom:8px}
+.aff-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
+.aff ul{margin:6px 0 0;padding-left:18px;font-size:.9rem}
+.arrow{color:var(--muted);margin:0 4px}
+
+/* ---------- 13. DEPENDENCY MAP ---------- */
+.graph-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:#F8F9FC;padding:6px;-webkit-overflow-scrolling:touch}
+.graph-scroll svg{display:block}
+.gnode{cursor:pointer}
+.gnode:focus{outline:none}
+.gnode:focus .card-rect{stroke-width:4}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:.84rem;color:#38425E;align-items:center}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.sw{display:inline-block;width:16px;height:12px;border-radius:3px;border:2px solid}
+.sw.src{background:#FFF1E2;border-color:var(--orange)}
+.sw.aff{background:#FDECEF;border-color:#C62840}
+.sw.ok{background:#E8F5EF;border-color:#237A5F}
+.sw.risk{background:#FBF3DC;border-color:#A86F00}
+.sw.done{background:#EEF0F4;border-color:#9AA3B8}
+.sw.dash{background:#FFF1E2;border-color:var(--orange);border-style:dashed}
+.sw.c0{background:var(--r0bg);border-color:#B9DECF}
+.sw.c1{background:var(--r1bg);border-color:#EBD08A}
+.sw.c2{background:var(--r2bg);border-color:#F2B79B}
+.sw.c3{background:var(--r3bg);border-color:#EBA9B4}
+.graph-detail{margin-top:8px;font-size:.9rem;min-height:1.4em}
+.deplist{list-style:none;margin:0;padding:0}
+.deplist li{padding:8px 12px;border-left:4px solid var(--line);background:#FAFBFD;border-radius:0 8px 8px 0;margin-bottom:8px;font-size:.92rem}
+.deplist li.hot{border-left-color:var(--r3);background:#FEF6F7}
+
+/* ---------- 14. SCHEDULE COMPARISON + RECOVERY ---------- */
+.compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:820px){ .compare{grid-template-columns:minmax(0,1fr)} }
+.compare h3{padding-bottom:6px;border-bottom:2px solid var(--ink);margin-bottom:8px}
+.slist{list-style:none;margin:0;padding:0}
+.srow{padding:9px 10px 9px 12px;border-left:4px solid var(--line);margin-bottom:8px;background:#FAFBFD;border-radius:0 8px 8px 0}
+.srow.changed{border-left-color:var(--r3);background:#FEF6F7}
+.srow-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.srow-top strong{overflow-wrap:anywhere}
+.delta{font-size:.85rem;color:var(--r3);margin-top:3px}
+.plan{border:1px solid var(--line);border-left:5px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:10px}
+.plan.l0{border-left-color:var(--r0)} .plan.l1{border-left-color:var(--r1)} .plan.l2{border-left-color:var(--r2)} .plan.l3{border-left-color:var(--r3)}
+.plan ul,.plan ol{margin:4px 0 0;padding-left:20px;font-size:.92rem}
+.plan li{margin-bottom:4px}
+details.rules{margin-top:12px;font-size:.9rem;background:#F4F6FB;border-radius:8px;padding:8px 14px}
+details.rules summary{cursor:pointer;font-weight:600}
+details.rules li{margin-bottom:4px}
+
+/* ---------- 15. CALENDAR (month / week / day) ---------- */
+.cal-bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.cal-nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cal-title{font-size:1.1rem;font-weight:700;margin:0 6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-weight:600;font-size:.88rem;border:0;border-left:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 16px;cursor:pointer}
+.seg button:first-child{border-left:0}
+.seg button:hover{background:#F0F3FA}
+.seg button.active{background:var(--ink);color:#fff}
+.cal-opts{display:flex;gap:8px;align-items:center;font-size:.88rem;margin-bottom:10px}
+
+/* Month grid: a narrow week-number column + 7 day columns */
+.mgrid{display:grid;grid-template-columns:34px repeat(7,minmax(0,1fr));gap:4px}
+.mdow,.mwk-h{font-size:.78rem;font-weight:700;color:var(--muted);text-align:center;padding:4px 0}
+.mwk{font-size:.7rem;font-weight:700;color:var(--muted);display:flex;align-items:flex-start;justify-content:center;padding-top:8px}
+.mcell{min-height:104px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:4px 5px;min-width:0;cursor:pointer;overflow:hidden}
+.mcell.wknd{background:#FAFAFD}
+.mcell.other{background:#F3F5F9}
+.mcell.other .mnum{color:#8A93A8}
+.mcell.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.mcell.sel{background:#EEF2FF}
+.mnum{font:inherit;font-size:.82rem;font-weight:700;background:none;border:0;color:var(--ink);cursor:pointer;padding:0 5px;border-radius:999px}
+.mnum:hover{background:#DDE5FF}
+.mcell.today .mnum{background:var(--accent);color:#fff}
+.dots{display:none;gap:3px;flex-wrap:wrap;margin-top:4px}
+.cdot{width:8px;height:8px;border-radius:50%;background:#9AA3B8;display:inline-block}
+.cdot.c0{background:var(--r0)} .cdot.c1{background:var(--r1)} .cdot.c2{background:var(--r2)} .cdot.c3{background:var(--r3)} .cdot.c4{background:var(--r4)}
+.cdot.cghost{background:var(--orange)}
+
+/* Task chips (used in month + week views) */
+.cchip{display:block;width:100%;text-align:left;font:inherit;font-size:.74rem;font-weight:600;border:1px solid;border-radius:5px;
+  padding:1px 5px;margin-top:2px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cchip.c0{background:var(--r0bg);color:#175a45;border-color:#B9DECF}
+.cchip.c1{background:var(--r1bg);color:#7A5000;border-color:#EBD08A}
+.cchip.c2{background:var(--r2bg);color:#A8420F;border-color:#F2B79B}
+.cchip.c3{background:var(--r3bg);color:#A11E33;border-color:#EBA9B4}
+.cchip.c4{background:var(--r4bg);color:var(--r4);border-color:#D5A9B7}
+.cchip.cdone{background:#EEF0F4;color:#6A7388;border-color:#D5DAE5;text-decoration:line-through}
+.cchip.cghost{background:#FFF1E2;color:#8A4100;border:1px dashed var(--orange)}
+.cmore{font:inherit;font-size:.74rem;font-weight:700;color:var(--accent-dark);background:none;border:0;cursor:pointer;padding:2px 4px}
+.cmore:hover{text-decoration:underline}
+
+/* Week view */
+.wgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.wday{border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px;min-width:0;cursor:pointer;min-height:140px}
+.wday.wknd{background:#FAFAFD}
+.wday.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.wday.sel{background:#EEF2FF}
+.wh{font-size:.88rem;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.wentry{display:block;width:100%;text-align:left;font:inherit;font-size:.84rem;border:1px solid;border-radius:8px;padding:5px 8px;margin-bottom:6px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.wentry b{display:block}
+.wentry small{display:block;color:inherit;opacity:.85}
+.wentry.c0{background:var(--r0bg);color:#175a45;border-color:#B9DECF}
+.wentry.c1{background:var(--r1bg);color:#7A5000;border-color:#EBD08A}
+.wentry.c2{background:var(--r2bg);color:#A8420F;border-color:#F2B79B}
+.wentry.c3{background:var(--r3bg);color:#A11E33;border-color:#EBA9B4}
+.wentry.c4{background:var(--r4bg);color:var(--r4);border-color:#D5A9B7}
+.wentry.cdone{background:#EEF0F4;color:#6A7388;border-color:#D5DAE5}
+.wentry.cdone b{text-decoration:line-through}
+.wentry.cghost{background:#FFF1E2;color:#8A4100;border:1px dashed var(--orange)}
+.wempty{color:var(--muted);font-size:.8rem}
+.mrow.ghostrow{background:#FFF8EE;border-radius:8px;padding-left:8px;padding-right:8px}
+
+@media (max-width:1000px){ .wgrid{grid-template-columns:minmax(0,1fr)} .wday{min-height:0} }
+@media (max-width:700px){
+  .mgrid{grid-template-columns:24px repeat(7,minmax(0,1fr));gap:3px}
+  .mcell{min-height:56px;padding:3px}
+  .mcell .chips{display:none}
+  .mcell .dots{display:flex}
+  .mnum{font-size:.78rem;padding:0 3px}
+  .mwk{font-size:.62rem;padding-top:6px}
+  .mdow{font-size:.7rem}
+  .seg button{padding:7px 12px}
+}
+
+/* ---------- 16. EMPTY STATES + TOAST ---------- */
+.empty{border:2px dashed #C3CBDC;border-radius:10px;padding:16px;text-align:center;color:var(--muted);font-size:.92rem}
+.empty .btn{margin-top:8px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;
+  padding:10px 18px;border-radius:10px;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;font-size:.92rem}
+#toast.show{opacity:1}
+#toast.error{background:var(--r3)}
+#simResults{scroll-margin-top:130px}
+@media (prefers-reduced-motion:reduce){ #toast{transition:none} }
+</style>
+</head>
+
+<body>
+  <!-- DEADLINE DOMINO VISUAL HOME SECTION -->
+<style>
+#dd-visual-home {
+  --dd-purple: #191b87;
+  --dd-cyan: #63f0f5;
+  background: #030f3a;
+  color: #f5f3ff;
+  padding: 35px;
+  border-radius: 22px;
+  font-family: Arial, sans-serif;
+  margin: 20px auto;
+  max-width: 1250px;
+  overflow: hidden;
+}
+#dd-visual-home * { box-sizing: border-box; }
+#dd-visual-home .dd-nav {
+  display:flex;justify-content:space-between;align-items:center;
+  flex-wrap:wrap;gap:15px;padding-bottom:25px;
+  border-bottom:1px solid #ffffff18;
+}
+#dd-visual-home .dd-logo {font-size:21px;font-weight:800}
+#dd-visual-home .dd-logo span {color:var(--dd-purple)}
+#dd-visual-home .dd-links {display:flex;gap:16px;flex-wrap:wrap}
+#dd-visual-home .dd-links a {
+  color:#c0c4d8;text-decoration:none;font-size:13px
+}
+#dd-visual-home .dd-hero {
+  display:grid;grid-template-columns:1fr 1fr;align-items:center;
+  gap:25px;padding:55px 0 40px
+}
+#dd-visual-home .dd-tag {
+  display:inline-block;background:#282044;color:var(--dd-cyan);
+  padding:9px 13px;border-radius:30px;font-size:11px;margin-bottom:20px
+}
+#dd-visual-home h1 {
+  font-size:clamp(36px,5vw,60px);line-height:1.12;margin:0 0 20px
+}
+#dd-visual-home h1 span {
+  color:var(--dd-purple)
+}
+#dd-visual-home p {
+  color:#aeb6ce;line-height:1.8;font-size:14px
+}
+#dd-visual-home .dd-buttons {
+  display:flex;gap:12px;flex-wrap:wrap;margin-top:25px
+}
+#dd-visual-home .dd-btn {
+  display:inline-block;padding:13px 17px;border-radius:9px;
+  text-decoration:none;font-size:13px;font-weight:bold
+}
+#dd-visual-home .dd-primary {
+  background:var(--dd-purple);color:white
+}
+#dd-visual-home .dd-secondary {
+  border:1px solid #ffffff30;color:white
+}
+#dd-visual-home .dd-art {
+  min-height:230px;display:flex;align-items:center;
+  justify-content:center;gap:10px;
+  background:radial-gradient(ellipse,#6544a544,transparent 70%)
+}
+#dd-visual-home .dd-tile {
+  width:39px;height:115px;border:1px solid #ffffff70;
+  border-radius:7px;background:linear-gradient(145deg,#c1adff,#7854df);
+  display:flex;flex-direction:column;align-items:center;
+  justify-content:space-evenly;box-shadow:0 10px 25px #0004;
+  animation:dd-fall 1.8s ease-in-out infinite alternate
+}
+#dd-visual-home .dd-tile:nth-child(2){animation-delay:.2s}
+#dd-visual-home .dd-tile:nth-child(3){
+  background:linear-gradient(145deg,#86f1fa,#298cae);
+  animation-delay:.4s
+}
+#dd-visual-home .dd-tile:nth-child(4){
+  background:linear-gradient(145deg,#ffcb88,#df708e);
+  animation-delay:.6s
+}
+#dd-visual-home .dd-tile:nth-child(5){animation-delay:.8s}
+#dd-visual-home .dd-dot {
+  width:7px;height:7px;background:white;border-radius:50%
+}
+#dd-visual-home .dd-dots {display:flex;gap:7px}
+@keyframes dd-fall {
+  from{transform:rotate(0)}
+  to{transform:rotate(-12deg)}
+}
+#dd-visual-home .dd-heading {font-size:22px;margin:20px 0}
+#dd-visual-home .dd-stats {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px
+}
+#dd-visual-home .dd-card {
+  background:#151d32;border:1px solid #ffffff12;
+  border-radius:13px;padding:19px;min-width:0
+}
+#dd-visual-home .dd-label {font-size:12px;color:#aeb6ce}
+#dd-visual-home .dd-number {font-size:29px;font-weight:bold;margin:15px 0 8px}
+#dd-visual-home .dd-note {font-size:12px;color:var(--dd-cyan)}
+#dd-visual-home .dd-lower {
+  display:grid;grid-template-columns:1.2fr .8fr;gap:15px;margin-top:18px
+}
+#dd-visual-home .dd-task {
+  display:flex;justify-content:space-between;align-items:center;
+  gap:10px;padding:15px 0;border-bottom:1px solid #ffffff15
+}
+#dd-visual-home .dd-task:last-child {border-bottom:0}
+#dd-visual-home .dd-task h3 {font-size:13px;margin:0 0 7px}
+#dd-visual-home .dd-task p {font-size:11px}
+#dd-visual-home .dd-status {
+  font-size:10px;padding:7px 9px;border-radius:20px;
+  background:#33264f;color:#c6b5ff;white-space:nowrap
+}
+#dd-visual-home .dd-warning {background:#44301e;color:#ffd08a}
+#dd-visual-home .dd-feature {margin-bottom:14px}
+#dd-visual-home .dd-feature h3 {font-size:15px;margin:10px 0}
+#dd-visual-home .dd-feature p {font-size:12px}
+#dd-visual-home .dd-footer {
+  text-align:center;color:#929bb6;border-top:1px solid #ffffff15;
+  padding-top:20px;margin-top:30px;font-size:11px
+}
+@media(max-width:700px) {
+  #dd-visual-home {padding:20px}
+  #dd-visual-home .dd-hero,
+  #dd-visual-home .dd-lower {grid-template-columns:1fr}
+  #dd-visual-home .dd-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #dd-visual-home .dd-art {min-height:190px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #dd-visual-home .dd-tile {animation:none}
+}
+</style>
+<section id="dd-visual-home" style="display:block;">
+  <div class="dd-nav">
+    <div class="dd-logo">◈ Deadline <span>Domino</span></div>
+    <div class="dd-links">
+      <a href="#dd-home">Home</a>
+      <a href="#dd-dashboard">Dashboard</a>
+      <a href="#dd-tasks">Tasks</a>
+      <a href="#dd-simulator">Simulator</a>
+    </div>
+  </div>
+
+  <div class="dd-hero" id="dd-home">
+    <div>
+      <div class="dd-tag">✦ OFFLINE-FIRST STUDENT PLANNER</div>
+      <h1>One Deadline.<br><span>Big Consequences.</span></h1>
+      <p>Plan smarter. Track deadlines. Discover how one delayed task can affect your schedule. Stay ahead of the domino effect.</p>
+      <div class="dd-buttons">
+       <a class="dd-btn dd-primary" href="#" onclick="document.getElementById('dd-visual-home').hidden=true; document.getElementById('app-header').hidden=false; document.getElementById('app-main').hidden=false; document.querySelector('.nav-btn[data-view=dashboard]').click(); return false;">
+   Explore Dashboard →
+</a>
+        <a class="dd-btn dd-secondary" href="#dd-simulator">See How It Works</a>
+      </div>
+    </div>
+
+    <div class="dd-art" aria-label="Decorative domino illustration">
+      <div class="dd-tile"><div class="dd-dots"><i class="dd-dot"></i></div><div class="dd-dots"><i class="dd-dot"></i><i class="dd-dot"></i></div></div>
+      <div class="dd-tile"><div class="dd-dots"><i class="dd-dot"></i><i class="dd-dot"></i></div><div class="dd-dots"><i class="dd-dot"></i></div></div>
+      <div class="dd-tile"><div class="dd-dots"><i class="dd-dot"></i><i class="dd-dot"></i></div><div class="dd-dots"><i class="dd-dot"></i><i class="dd-dot"></i></div></div>
+      <div class="dd-tile"><div class="dd-dots"><i class="dd-dot"></i></div><div class="dd-dots"><i class="dd-dot"></i><i class="dd-dot"></i></div></div>
+      <div class="dd-tile"><div class="dd-dots"><i class="dd-dot"></i><i class="dd-dot"></i></div><div class="dd-dots"><i class="dd-dot"></i></div></div>
+    </div>
+  </div>
+
+  <div id="dd-dashboard">
+    <h2 class="dd-heading">Your Productivity Overview</h2>
+    <div class="dd-stats">
+      <div class="dd-card"><div class="dd-label">📋 Total Tasks</div><div class="dd-number">Plan</div><div class="dd-note">Organize your work</div></div>
+      <div class="dd-card"><div class="dd-label">✓ Completed</div><div class="dd-number">Track</div><div class="dd-note">Celebrate progress</div></div>
+      <div class="dd-card"><div class="dd-label">⏳ Upcoming</div><div class="dd-number">Prepare</div><div class="dd-note">Stay ahead</div></div>
+      <div class="dd-card"><div class="dd-label">⚠ Overdue</div><div class="dd-number">Recover</div><div class="dd-note">Take action</div></div>
+    </div>
+
+    <div class="dd-lower">
+      <div class="dd-card" id="dd-tasks">
+        <h2 class="dd-heading">Your Tasks</h2>
+        <p>Keep your next deadlines in sight.</p>
+        <div class="dd-task"><div><h3>Assignment</h3><p>Track its due date</p></div><span class="dd-status dd-warning">Pending</span></div>
+        <div class="dd-task"><div><h3>Study Session</h3><p>Prepare ahead</p></div><span class="dd-status">Upcoming</span></div>
+        <div class="dd-task"><div><h3>Completed Work</h3><p>Progress matters</p></div><span class="dd-status">Done ✓</span></div>
+      </div>
+
+      <div>
+        <div class="dd-card dd-feature" id="dd-simulator">
+          <div style="font-size:25px">🎯</div>
+          <h3>Domino Simulator</h3>
+          <p>Visualize how delays can affect connected tasks.</p>
+        </div>
+        <div class="dd-card dd-feature">
+          <div style="font-size:25px">⚡</div>
+          <h3>Recovery Planner</h3>
+          <p>Focus on the next step and get your schedule back on track.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dd-footer">Deadline Domino · Plan Smart. Stay Ahead.</div>
+</section>
+<!-- END DEADLINE DOMINO VISUAL HOME -->
+<!-- =============================== HEADER + NAV =============================== -->
+<header class="top" id="app-header" hidden>
+  <div class="top-row">
+    <div class="brand">
+      <div id="brandMark" aria-hidden="true"></div>
+      <div>
+        <h1>Deadline Domino</h1>
+        <p>See how one slipped deadline knocks over everything after it.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" id="resetDemoBtn" class="btn light sm">Reset Demo</button>
+      <button type="button" id="clearBtn" class="btn ghost sm">Clear all tasks</button>
+    </div>
+  </div>
+  <nav class="nav" aria-label="Main sections">
+    <button type="button" class="nav-btn" data-view="dashboard">Dashboard</button>
+    <button type="button" class="nav-btn" data-view="tasks">My Tasks</button>
+    <button type="button" class="nav-btn" data-view="calendar">Calendar</button>
+    <button type="button" class="nav-btn" data-view="simulator">Domino Simulator</button>
+    <button type="button" class="nav-btn" data-view="map">Dependency Map</button>
+    <button type="button" class="nav-btn" data-view="recovery">Recovery Plan</button>
+  </nav>
+</header>
+
+<noscript><p style="padding:20px">This app needs JavaScript. Please enable it in your browser.</p></noscript>
+
+<main id="app-main" hidden>
+
+  <!-- ====================== VIEW 1: DASHBOARD ====================== -->
+  <section class="view" id="view-dashboard" hidden>
+    <div class="view-head">
+      <h2>Dashboard</h2>
+      <p>Your deadlines at a glance.</p>
+    </div>
+    <div class="stats" id="stats" aria-label="Summary"></div>
+
+    <section class="card scenario" id="dashScenario">
+      <div>
+        <h2>Current delay scenario</h2>
+        <p id="dashScenarioText"></p>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn primary sm" data-view="simulator">Open simulator</button>
+        <button type="button" class="btn sm" data-view="calendar">Open calendar</button>
+        <button type="button" class="btn sm" data-view="recovery">Recovery plan</button>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <section class="card">
+        <h2>Upcoming deadlines</h2>
+        <ul class="mlist" id="dashUpcoming"></ul>
+      </section>
+      <section class="card">
+        <h2>Most urgent tasks</h2>
+        <ul class="mlist" id="dashUrgent"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- ====================== VIEW 2: MY TASKS ====================== -->
+  <section class="view" id="view-tasks" hidden>
+    <div class="view-head">
+      <h2>My Tasks</h2>
+      <p>Add, edit, complete and delete tasks. Link tasks that depend on each other.</p>
+    </div>
+    <div class="tasks-layout">
+      <section class="card">
+        <h2 id="formTitle">Add a task</h2>
+        <div id="formErrors" class="errors" role="alert" hidden></div>
+        <form id="taskForm" novalidate>
+          <label class="field">Task name
+            <input id="fName" type="text" maxlength="80" placeholder="e.g. Mathematics assignment 4" autocomplete="off">
+          </label>
+          <div class="row2">
+            <label class="field">Deadline
+              <input id="fDeadline" type="date">
+            </label>
+            <label class="field">Duration (hours)
+              <input id="fHours" type="number" min="0.5" max="200" step="0.5" placeholder="e.g. 6">
+            </label>
+          </div>
+          <div class="row2">
+            <label class="field">Priority
+              <select id="fPriority"></select>
+            </label>
+            <label class="field">Category
+              <select id="fCategory"></select>
+            </label>
+          </div>
+          <label class="check">
+            <input id="fFixed" type="checkbox">
+            <span>Fixed date (exam or submission). This date can never move.</span>
+          </label>
+          <fieldset>
+            <legend>Depends on (these must finish first)</legend>
+            <div id="depList"></div>
+          </fieldset>
+          <div class="actions">
+            <button type="submit" id="saveBtn" class="btn primary">Add task</button>
+            <button type="button" id="cancelEditBtn" class="btn" hidden>Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Your tasks</h2>
+        <ul id="taskList" class="tasks"></ul>
+        <div id="taskEmpty"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ====================== VIEW 3: CALENDAR (NEW) ====================== -->
+  <section class="view" id="view-calendar" hidden>
+    <div class="view-head">
+      <h2>Calendar</h2>
+      <p>See every deadline by month, week or day. Click a day to see its tasks.</p>
+    </div>
+
+    <section class="card">
+      <div class="cal-bar">
+        <div class="cal-nav">
+          <button type="button" class="btn sm" data-cal-nav="prev" aria-label="Previous period">← Prev</button>
+          <button type="button" class="btn sm" data-cal-nav="today">Today</button>
+          <button type="button" class="btn sm" data-cal-nav="next" aria-label="Next period">Next →</button>
+          <h3 id="calTitle" class="cal-title" aria-live="polite"></h3>
+        </div>
+        <div class="seg" role="group" aria-label="Calendar view">
+          <button type="button" data-cal-mode="month">Month</button>
+          <button type="button" data-cal-mode="week">Week</button>
+          <button type="button" data-cal-mode="day">Day</button>
+        </div>
+      </div>
+      <label class="cal-opts">
+        <input type="checkbox" id="calProjected">
+        <span>Show projected finish dates for tasks that slip (dashed orange)</span>
+      </label>
+
+      <div id="calBody"></div>
+
+      <div class="legend" aria-label="Calendar legend">
+        <span><i class="sw c0"></i>Low risk</span>
+        <span><i class="sw c1"></i>Medium</span>
+        <span><i class="sw c2"></i>High</span>
+        <span><i class="sw c3"></i>Critical / overdue</span>
+        <span><i class="sw done"></i>Completed</span>
+        <span><i class="sw dash"></i>Projected finish (slipped)</span>
+        <span><svg class="lock" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5" fill="#16213E"/><path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="#16213E" stroke-width="1.6"/></svg> fixed deadline</span>
+        <span>W52 = week number</span>
+      </div>
+    </section>
+
+    <section class="card" id="calDetailCard">
+      <div id="calDetail"></div>
+    </section>
+  </section>
+
+  <!-- ====================== VIEW 4: DOMINO SIMULATOR ====================== -->
+  <section class="view" id="view-simulator" hidden>
+    <div class="view-head">
+      <h2>Domino Simulator</h2>
+      <p>Pick a task, choose how many days it slips, then press Run simulation.</p>
+    </div>
+
+    <section class="card">
+      <div class="sim-grid">
+        <div class="sim-field">
+          <label for="delayTask">Which task slips?</label>
+          <select id="delayTask"></select>
+        </div>
+        <div class="slider-wrap sim-field">
+          <label for="delayDays">Delay: <span id="delayLabel" class="slider-val">2 days</span></label>
+          <input id="delayDays" type="range" min="0" max="3" step="1" value="2">
+          <div class="small">Slide from 0 to 3 days</div>
+        </div>
+        <div class="sim-field">
+          <label for="capacity">Study hours per day</label>
+          <input id="capacity" type="number" min="1" max="16" step="0.5" value="4">
+        </div>
+      </div>
+      <div class="sim-actions">
+        <button type="button" id="runSimBtn" class="btn primary">Run simulation</button>
+        <button type="button" id="clearSimBtn" class="btn">Clear simulation</button>
+        <span id="simPending" class="pending" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="card" id="simResults">
+      <h2>What happens</h2>
+      <div id="simMetrics" class="metrics"></div>
+      <div id="simExplain"></div>
+      <div class="btn-row" style="margin-top:12px">
+        <button type="button" class="btn sm" data-view="calendar">See on calendar</button>
+        <button type="button" class="btn sm" data-view="map">See dependency map</button>
+        <button type="button" class="btn sm" data-view="recovery">Go to recovery plan</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Affected tasks</h2>
+      <div id="affected"></div>
+    </section>
+
+    <section class="card">
+      <h2>Original vs simulated schedule</h2>
+      <div id="simTable"></div>
+    </section>
+  </section>
+
+  <!-- ====================== VIEW 5: DEPENDENCY MAP ====================== -->
+  <section class="view" id="view-map" hidden>
+    <div class="view-head">
+      <h2>Dependency Map</h2>
+      <p>Arrows go from a task to the tasks that cannot start until it is finished.</p>
+    </div>
+
+    <section class="card">
+      <div id="graph"></div>
+      <div class="legend" aria-label="Legend">
+        <span><i class="sw src"></i>Delayed task</span>
+        <span><i class="sw aff"></i>Affected downstream</span>
+        <span><i class="sw ok"></i>Unaffected, on track</span>
+        <span><i class="sw risk"></i>Already tight before any delay</span>
+        <span><i class="sw done"></i>Completed</span>
+        <span>
+          <svg width="34" height="12" viewBox="0 0 34 12" aria-hidden="true"><path d="M1 6H27" stroke="#8791A8" stroke-width="2"/><path d="M26 1L33 6L26 11z" fill="#8791A8"/></svg>
+          needs to finish first
+        </span>
+        <span>
+          <svg width="34" height="12" viewBox="0 0 34 12" aria-hidden="true"><path d="M1 6H27" stroke="#C62840" stroke-width="2.6"/><path d="M26 1L33 6L26 11z" fill="#C62840"/></svg>
+          the delay travels along this arrow
+        </span>
+        <span>
+          <svg class="lock" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5" fill="#16213E"/><path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="#16213E" stroke-width="1.6"/></svg>
+          fixed deadline
+        </span>
+      </div>
+      <div id="graphDetail" class="graph-detail" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <h2>Dependencies in plain English</h2>
+      <div id="depExplain"></div>
+    </section>
+  </section>
+
+  <!-- ====================== VIEW 6: RECOVERY PLAN ====================== -->
+  <section class="view" id="view-recovery" hidden>
+    <div class="view-head">
+      <h2>Recovery Plan</h2>
+      <p>Compare the original plan with the delayed one, then follow the suggested fixes.</p>
+    </div>
+
+    <section class="card scenario" id="recScenario">
+      <div>
+        <h2>Current delay scenario</h2>
+        <p id="recScenarioText"></p>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn primary sm" data-view="simulator">Change the delay</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Original schedule beside simulated schedule</h2>
+      <div id="recCompare"></div>
+    </section>
+
+    <section class="card">
+      <h2>Recovery suggestions</h2>
+      <div id="recovery"></div>
+      <details class="rules">
+        <summary>How the numbers are worked out (the rules)</summary>
+        <ol>
+          <li>Each task is planned to finish on its due date. A task cannot start until every task it depends on has finished (or today, whichever is later).</li>
+          <li>Prep window = days between that start and the due date. Available hours = window days × study hours per day.</li>
+          <li>Shortfall = hours needed − hours available. Any shortfall means a deadline conflict (Critical).</li>
+          <li>Fixed-date tasks (exams, submissions) never move. Flexible tasks move later if their prerequisites finish late and there is no spare time.</li>
+          <li>Risk: Low = available is at least 1.75× needed. Medium = 1.25× to 1.75×. High = under 1.25×, or the task you delayed. Critical = shortfall. Overdue = due date already passed.</li>
+          <li>Recovery rules: spread the gap over the remaining days, ask for time (flexible tasks), cut scope (fixed tasks), free hours from lower-priority tasks with spare time, start in parallel on parts that do not need the late work, claw back days on the delayed task.</li>
+          <li>Simplification: each task is checked on its own, so two tasks are not forced to share the same daily hours.</li>
+        </ol>
+      </details>
+    </section>
+  </section>
+
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+'use strict';
+
+/* =====================================================================
+   1. CONSTANTS AND APP STATE
+   ===================================================================== */
+const STORAGE_KEY = 'deadlineDomino.v1';      // same key as before: your saved tasks still load
+const VIEW_KEY = 'deadlineDomino.view';       // remembers which section you were on
+const VIEWS = ['dashboard', 'tasks', 'calendar', 'simulator', 'map', 'recovery'];
+const PRIORITIES = ['High', 'Medium', 'Low'];
+const PRIORITY_RANK = { High: 3, Medium: 2, Low: 1 };
+const CATEGORIES = ['Exam', 'Assignment', 'Project', 'Lab Report', 'Presentation', 'Study', 'Other'];
+const RISK_NAMES = ['Low', 'Medium', 'High', 'Critical', 'Overdue'];
+const DEFAULT_SETTINGS = { capacity: 4, delayTaskId: 's1', delayDays: 2 };
+
+const state = {
+  tasks: [],
+  settings: Object.assign({}, DEFAULT_SETTINGS),   // delayTaskId + delayDays = the APPLIED simulation
+  editingId: null,
+  view: 'dashboard'
+};
+// The simulator controls hold a "draft" until you press Run simulation.
+let draft = { taskId: '', days: 0 };
+// Task currently highlighted in the dependency map (or null).
+let graphFocus = null;
+// Calendar state: mode (month/week/day), anchor day, selected day, projected-finish toggle.
+const cal = { mode: 'month', anchor: todayNum(), sel: todayNum(), showProjected: true };
+
+const $ = id => document.getElementById(id);
+
+/* =====================================================================
+   2. SMALL HELPERS
+   ===================================================================== */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function fmtH(n) { return Math.round(n * 10) / 10; }
+function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+
+// Dates are "day numbers" (whole days since 1970) so date maths is simple.
+function dayNumFromString(s) {
+  const p = s.split('-');
+  return Math.floor(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000);
+}
+function stringFromDayNum(n) {
+  const d = new Date(n * 86400000);
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+}
+function todayNum() {
+  const d = new Date();
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+}
+function fmtDay(n) {
+  return new Date(n * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+function fmtLong(n) {
+  return new Date(n * 86400000).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+function dayParts(n) {
+  const d = new Date(n * 86400000);
+  return { d: d.getUTCDate(), m: d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) };
+}
+function relDay(n) {
+  const diff = n - todayNum();
+  if (diff === 0) return 'today';
+  if (diff === 1) return 'tomorrow';
+  if (diff === -1) return 'yesterday';
+  return diff > 0 ? 'in ' + diff + ' days' : Math.abs(diff) + ' days ago';
+}
+function isValidDateString(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const year = +s.slice(0, 4);
+  if (year < 2000 || year > 2100) return false;
+  return stringFromDayNum(dayNumFromString(s)) === s;
+}
+// 0 = Monday ... 6 = Sunday (calendar weeks start on Monday)
+function mondayIndex(n) { return (new Date(n * 86400000).getUTCDay() + 6) % 7; }
+// ISO week number (the "W52" labels in the month view)
+function isoWeek(n) {
+  const d = new Date(n * 86400000);
+  const dt = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const day = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  return Math.ceil(((dt - yearStart) / 86400000 + 1) / 7);
+}
+function newId() { return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function byId(id) { return state.tasks.find(t => t.id === id); }
+function nameOf(id) { const t = byId(id); return t ? t.name : ''; }
+function byDeadline(a, b) {
+  return (dayNumFromString(a.deadline) - dayNumFromString(b.deadline)) || a.name.localeCompare(b.name);
+}
+function lockIcon() {
+  return '<svg class="lock" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+}
+
+/* =====================================================================
+   3. SAMPLE DATA (dates are relative to today so the demo always works)
+   ===================================================================== */
+function sampleTasks() {
+  const t = todayNum();
+  function mk(id, name, offset, hours, priority, category, fixed, deps) {
+    return { id: id, name: name, deadline: stringFromDayNum(t + offset), hours: hours,
+             priority: priority, category: category, fixed: fixed, dependsOn: deps, completed: false };
+  }
+  return [
+    mk('s1',  'Collect survey responses (Stats project)', 3, 6,  'High',   'Project',      false, []),
+    mk('s2',  'Analyse survey data',                      6, 10, 'High',   'Project',      false, ['s1']),
+    mk('s3',  'Submit Statistics project report',         9, 8,  'High',   'Project',      true,  ['s2']),
+    mk('s4',  'Mathematics assignment 4',                 5, 5,  'Medium', 'Assignment',   false, []),
+    mk('s5',  'Physics lab record file',                  4, 6,  'Medium', 'Lab Report',   false, []),
+    mk('s6',  'Get Operating Systems notes from library', 2, 2,  'Low',    'Other',        false, []),
+    mk('s7',  'Revise Operating Systems units 1 to 4',    9, 12, 'High',   'Study',        false, ['s6']),
+    mk('s8',  'Operating Systems mid-term exam',          11, 4, 'High',   'Exam',         true,  ['s7']),
+    mk('s9',  'Pitch slides for hackathon demo',          2, 3,  'Low',    'Presentation', false, []),
+    mk('s10', 'Computer Networks quiz',                   5, 5,  'Medium', 'Exam',         true,  [])
+  ];
+}
+
+/* =====================================================================
+   4. SAVING AND LOADING (localStorage) - format unchanged
+   ===================================================================== */
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tasks: state.tasks, settings: state.settings }));
+  } catch (e) {
+    toast('Could not save in this browser (storage is blocked). Changes will be lost on refresh.', 'error');
+  }
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.tasks)) return false;
+    state.tasks = sanitizeTasks(data.tasks);
+    const s = data.settings || {};
+    state.settings.capacity = (isFinite(s.capacity) && s.capacity >= 1 && s.capacity <= 16) ? +s.capacity : 4;
+    state.settings.delayDays = [0, 1, 2, 3].indexOf(+s.delayDays) >= 0 ? +s.delayDays : 0;
+    state.settings.delayTaskId = typeof s.delayTaskId === 'string' ? s.delayTaskId : '';
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// Clean up anything odd in saved data and remove any dependency loops.
+function sanitizeTasks(raw) {
+  const seen = {};
+  const clean = [];
+  raw.forEach(r => {
+    if (!r || typeof r.name !== 'string' || !r.name.trim()) return;
+    if (typeof r.deadline !== 'string' || !isValidDateString(r.deadline)) return;
+    const hours = parseFloat(r.hours);
+    if (!isFinite(hours) || hours <= 0) return;
+    let id = (typeof r.id === 'string' && r.id) ? r.id : newId();
+    if (seen[id]) id = newId();
+    seen[id] = true;
+    clean.push({
+      id: id, name: r.name.trim().slice(0, 80), deadline: r.deadline, hours: Math.min(200, hours),
+      priority: PRIORITIES.indexOf(r.priority) >= 0 ? r.priority : 'Medium',
+      category: CATEGORIES.indexOf(r.category) >= 0 ? r.category : 'Other',
+      fixed: !!r.fixed, completed: !!r.completed,
+      dependsOn: Array.isArray(r.dependsOn) ? r.dependsOn.filter(d => typeof d === 'string') : []
+    });
+  });
+  const accepted = clean.map(t => Object.assign({}, t, { dependsOn: [] }));
+  clean.forEach((t, i) => {
+    t.dependsOn.forEach(d => {
+      const exists = accepted.some(a => a.id === d);
+      if (exists && d !== t.id && !dependsTransitively(d, t.id, accepted) && accepted[i].dependsOn.indexOf(d) < 0) {
+        accepted[i].dependsOn.push(d);
+      }
+    });
+  });
+  return accepted;
+}
+
+/* =====================================================================
+   5. DEPENDENCY LOGIC (cycle prevention + ordering)
+   ===================================================================== */
+function dependsTransitively(startId, targetId, tasks) {
+  const seen = {};
+  const stack = [startId];
+  while (stack.length) {
+    const id = stack.pop();
+    if (id === targetId) return true;
+    if (seen[id]) continue;
+    seen[id] = true;
+    const t = tasks.find(x => x.id === id);
+    if (t) t.dependsOn.forEach(d => stack.push(d));
+  }
+  return false;
+}
+
+function topoOrder(list) {
+  const ids = {}, indeg = {}, kids = {};
+  list.forEach(t => { ids[t.id] = t; indeg[t.id] = 0; kids[t.id] = []; });
+  list.forEach(t => t.dependsOn.forEach(d => {
+    if (ids[d]) { indeg[t.id]++; kids[d].push(t.id); }
+  }));
+  const queue = list.filter(t => indeg[t.id] === 0).sort(byDeadline);
+  const out = [];
+  while (queue.length) {
+    const t = queue.shift();
+    out.push(t);
+    kids[t.id].forEach(k => { indeg[k]--; if (indeg[k] === 0) queue.push(ids[k]); });
+  }
+  list.forEach(t => { if (out.indexOf(t) < 0) out.push(t); });
+  return out;
+}
+
+/* =====================================================================
+   6. THE SCHEDULING ENGINE (unchanged rules, plain arithmetic)
+   ===================================================================== */
+function simulate(sourceId, delayDays) {
+  const cap = state.settings.capacity;
+  const today = todayNum();
+  const open = state.tasks.filter(t => !t.completed);
+  const out = {};
+
+  topoOrder(open).forEach(t => {
+    const deadline = dayNumFromString(t.deadline);
+
+    // RULE 1: cannot start before today or before prerequisites finish.
+    let start = today;
+    t.dependsOn.forEach(pid => { if (out[pid]) start = Math.max(start, out[pid].finish); });
+
+    // RULE 2: prep window and hours available before the due date.
+    const needDays = Math.ceil(t.hours / cap);
+    const windowDays = Math.max(0, deadline - start);
+    const availHours = windowDays * cap;
+    const shortfall = Math.max(0, t.hours - availHours);
+
+    // RULE 3: fixed dates never move. Others finish late if there is no spare time.
+    const isSource = (t.id === sourceId && delayDays > 0 && !t.fixed);
+    const finish = t.fixed ? deadline
+                           : Math.max(deadline + (isSource ? delayDays : 0), start + needDays);
+
+    const overdue = deadline < today;
+    const conflicts = [];
+    if (overdue) {
+      conflicts.push('The due date has already passed.');
+    } else if (shortfall > 0) {
+      if (start >= deadline && start > today) {
+        conflicts.push('Prerequisites finish on or after the due date, so no time is left.');
+      } else {
+        conflicts.push('Needs ' + fmtH(t.hours) + ' h but only ' + fmtH(availHours) + ' h fit before the due date.');
+      }
+    }
+    if (isSource) {
+      conflicts.push('Delayed ' + plural(delayDays, 'day') + ': finishes ' + fmtDay(finish) + ' instead of ' + fmtDay(deadline) + '.');
+    }
+
+    out[t.id] = {
+      id: t.id, start: start, deadline: deadline, finish: finish, windowDays: windowDays,
+      availHours: availHours, needHours: t.hours, shortfall: shortfall,
+      slackHours: availHours - t.hours, overdue: overdue, isSource: isSource, conflicts: conflicts
+    };
+  });
+  return out;
+}
+
+// Risk level: 0 Low, 1 Medium, 2 High, 3 Critical, 4 Overdue.
+function riskOf(r) {
+  if (!r) return 0;
+  if (r.overdue) return 4;
+  if (r.shortfall > 0) return 3;
+  if (r.isSource) return 2;
+  const ratio = r.availHours / r.needHours;
+  if (ratio < 1.25) return 2;
+  if (ratio < 1.75) return 1;
+  return 0;
+}
+function countShort(map) {
+  return Object.keys(map).filter(id => map[id].shortfall > 0 && !map[id].overdue).length;
+}
+
+// Gathers everything the screens need into one object.
+function computeContext() {
+  const open = state.tasks.filter(t => !t.completed).sort(byDeadline);
+  const eligible = open.filter(t => !t.fixed);
+  const src = eligible.find(t => t.id === state.settings.delayTaskId) || null;
+  const D = src ? state.settings.delayDays : 0;
+  const orig = simulate(null, 0);
+  const sim = simulate(src ? src.id : null, D);
+
+  const affected = {};
+  open.forEach(t => {
+    const a = orig[t.id], b = sim[t.id];
+    if (!a || !b) return;
+    if (a.start !== b.start || a.finish !== b.finish || a.shortfall !== b.shortfall || riskOf(a) !== riskOf(b)) {
+      affected[t.id] = true;
+    }
+  });
+
+  let tol = null;
+  if (src) {
+    tol = 0;
+    const base = countShort(orig);
+    for (let k = 1; k <= 3; k++) {
+      if (countShort(simulate(src.id, k)) <= base) tol = k; else break;
+    }
+  }
+  return { open: open, eligible: eligible, src: src, D: D, orig: orig, sim: sim, affected: affected, tol: tol };
+}
+
+/* =====================================================================
+   7. SMALL HTML BUILDERS
+   ===================================================================== */
+function riskBadge(level) { return '<span class="badge b' + level + '">' + RISK_NAMES[level] + '</span>'; }
+function emptyBox(html) { return '<div class="empty">' + html + '</div>'; }
+function fixTag(t) {
+  return t.fixed ? '<span class="badge fixed">' + lockIcon() + ' Fixed deadline</span>'
+                 : '<span class="badge flex">Flexible</span>';
+}
+
+let toastTimer = null;
+function toast(msg, type) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'show ' + (type || '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 4500);
+}
+
+function drawBrandMark() {
+  let s = '';
+  for (let i = 0; i < 7; i++) {
+    s += '<g transform="translate(' + (10 + i * 24) + ' 14) rotate(' + (i * 5) + ' 0 34)">' +
+         '<rect width="16" height="34" rx="3" fill="#FBF8EF"/>' +
+         '<line x1="2" y1="17" x2="14" y2="17" stroke="#16213E" stroke-width="1.5"/>' +
+         '<circle cx="8" cy="8" r="2.2" fill="#16213E"/><circle cx="8" cy="26" r="2.2" fill="#16213E"/></g>';
+  }
+  $('brandMark').innerHTML = '<svg width="104" height="35" viewBox="0 0 190 64">' + s + '</svg>';
+}
+
+// One-sentence summary of the current delay scenario (used on several screens).
+function simSummary(ctx) {
+  if (!state.tasks.length) return { text: 'Add a task, or press Reset Demo, to start simulating delays.', cls: '' };
+  if (!ctx.src) return { text: 'Every open task has a fixed date, so nothing can slip. Add a task without a fixed date to run a simulation.', cls: '' };
+  if (ctx.D === 0) return { text: 'No delay is applied. Open the simulator, choose a task and press Run simulation to see what happens if "' + ctx.src.name + '" slips.', cls: '' };
+  const others = Object.keys(ctx.affected).filter(id => id !== ctx.src.id).length;
+  const newConf = Math.max(0, countShort(ctx.sim) - countShort(ctx.orig));
+  let tolText;
+  if (ctx.tol >= ctx.D) tolText = 'Your plan can absorb this delay.';
+  else if (ctx.tol === 0) tolText = 'Your plan cannot absorb any delay on this task.';
+  else tolText = 'Your plan can absorb up to ' + plural(ctx.tol, 'day') + ' here. Beyond that, conflicts appear.';
+  return {
+    text: 'A ' + plural(ctx.D, 'day') + ' delay on "' + ctx.src.name + '" affects ' + others + ' other ' +
+          (others === 1 ? 'task' : 'tasks') + ' and creates ' + plural(newConf, 'new deadline conflict') + '. ' + tolText,
+    cls: ctx.tol >= ctx.D ? 'ok' : 'warn'
+  };
+}
+
+/* =====================================================================
+   8. NAVIGATION BETWEEN SECTIONS (no page reload)
+   ===================================================================== */
+function showView(name) {
+  if (VIEWS.indexOf(name) < 0) name = 'dashboard';
+  state.view = name;
+  VIEWS.forEach(v => { $('view-' + v).hidden = (v !== name); });
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    const on = b.getAttribute('data-view') === name;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  try { localStorage.setItem(VIEW_KEY, name); } catch (e) { /* not important */ }
+  window.scrollTo(0, 0);
+}
+
+/* =====================================================================
+   9. RENDERING
+   ===================================================================== */
+function renderAll() {
+  ensureDelayTask();
+  const ctx = computeContext();
+  renderDepList(getCheckedDeps());
+  renderStats(ctx);
+  renderDashboard(ctx);
+  renderTaskList(ctx);
+  renderCalendar(ctx);
+  renderSimControls(ctx);
+  renderSimResults(ctx);
+  renderAffected(ctx);
+  renderSimTable(ctx);
+  renderGraph(ctx);
+  renderDepExplain(ctx);
+  renderRecoveryView(ctx);
+}
+
+function ensureDelayTask() {
+  const eligible = state.tasks.filter(t => !t.completed && !t.fixed).sort(byDeadline);
+  if (!eligible.some(t => t.id === state.settings.delayTaskId)) {
+    state.settings.delayTaskId = eligible.length ? eligible[0].id : '';
+  }
+}
+
+/* ---- dashboard summary cards ---- */
+function renderStats(ctx) {
+  const done = state.tasks.filter(t => t.completed).length;
+  const risky = ctx.open.filter(t => riskOf(ctx.sim[t.id]) >= 2).length;
+  const conflicts = countShort(ctx.sim);
+  $('stats').innerHTML =
+    '<div class="stat"><b>' + ctx.open.length + '</b><span>Open tasks</span></div>' +
+    '<div class="stat green"><b>' + done + '</b><span>Completed tasks</span></div>' +
+    '<div class="stat orange"><b>' + risky + '</b><span>High-risk tasks</span></div>' +
+    '<div class="stat red"><b>' + conflicts + '</b><span>Deadline conflicts</span></div>';
+}
+
+/* ---- dashboard lists ---- */
+function renderDashboard(ctx) {
+  const s = simSummary(ctx);
+  const box = $('dashScenario');
+  box.classList.remove('ok', 'warn');
+  if (s.cls) box.classList.add(s.cls);
+  $('dashScenarioText').textContent = s.text;
+
+  const noTasks = emptyBox('No tasks yet.<br><button type="button" class="btn primary sm" data-view="tasks">Add your first task</button>');
+  const allDone = emptyBox('All tasks are completed. Nice work!');
+
+  const up = ctx.open.slice(0, 6);
+  if (!up.length) {
+    $('dashUpcoming').innerHTML = '<li>' + (state.tasks.length ? allDone : noTasks) + '</li>';
+  } else {
+    $('dashUpcoming').innerHTML = up.map(t => {
+      const dl = dayNumFromString(t.deadline), p = dayParts(dl);
+      return '<li class="mrow"><div class="date-tile"><b>' + p.d + '</b><span>' + esc(p.m) + '</span></div>' +
+        '<div class="mr-body"><div class="mr-title">' + esc(t.name) + (t.fixed ? ' <span title="Fixed deadline">' + lockIcon() + '</span>' : '') + '</div>' +
+        '<div class="small">Due ' + relDay(dl) + ', ' + fmtH(t.hours) + ' h of work, ' + esc(t.priority) + ' priority</div></div></li>';
+    }).join('');
+  }
+
+  const urgent = ctx.open.slice().sort((a, b) => {
+    return (riskOf(ctx.sim[b.id]) - riskOf(ctx.sim[a.id])) || byDeadline(a, b) ||
+           (PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority]);
+  }).slice(0, 5);
+  if (!urgent.length) {
+    $('dashUrgent').innerHTML = '<li>' + (state.tasks.length ? allDone : noTasks) + '</li>';
+  } else {
+    $('dashUrgent').innerHTML = urgent.map(t => {
+      const r = ctx.sim[t.id];
+      const reason = r.conflicts.length ? r.conflicts[0]
+        : fmtH(r.availHours) + ' h of prep time for ' + fmtH(r.needHours) + ' h of work.';
+      return '<li class="mrow"><div class="mr-body"><div class="mr-title">' + esc(t.name) +
+        (t.fixed ? ' <span title="Fixed deadline">' + lockIcon() + '</span>' : '') + '</div>' +
+        '<div class="small">Due ' + fmtDay(dayNumFromString(t.deadline)) + '. ' + esc(reason) + '</div></div>' +
+        '<div class="mr-side">' + riskBadge(riskOf(r)) +
+        '<button type="button" class="mini" data-action="open-task" data-id="' + esc(t.id) + '">Open</button></div></li>';
+    }).join('');
+  }
+}
+
+/* ---- task list (My Tasks) ---- */
+function renderTaskList(ctx) {
+  const list = $('taskList');
+  if (!state.tasks.length) {
+    list.innerHTML = '';
+    $('taskEmpty').innerHTML = emptyBox('No tasks yet. Add your first task using the form, or press <b>Reset Demo</b> to load sample college tasks.');
+    return;
+  }
+  $('taskEmpty').innerHTML = '';
+  const sorted = state.tasks.slice().sort((a, b) => (a.completed - b.completed) || byDeadline(a, b));
+  list.innerHTML = sorted.map(t => {
+    const dl = dayNumFromString(t.deadline);
+    const deps = t.dependsOn.map(nameOf).filter(Boolean);
+    const r = ctx.sim[t.id];
+    return '<li class="task' + (t.completed ? ' done' : '') + '" data-id="' + esc(t.id) + '">' +
+      '<input type="checkbox" class="tick" data-action="toggle"' + (t.completed ? ' checked' : '') +
+        ' aria-label="Mark ' + esc(t.name) + ' as completed">' +
+      '<div><div class="tname">' + esc(t.name) + '</div>' +
+        '<div class="tmeta"><span class="chip">' + esc(t.category) + '</span>' +
+        '<span class="chip">' + fmtH(t.hours) + ' h</span>' +
+        '<span class="chip">' + esc(t.priority) + ' priority</span>' +
+        (t.fixed ? '<span class="chip">' + lockIcon() + ' Fixed date</span>' : '') +
+        '<span>Due ' + fmtDay(dl) + ' (' + relDay(dl) + ')</span></div>' +
+        (deps.length ? '<div class="tmeta">Needs first: ' + deps.map(esc).join(', ') + '</div>' : '') +
+      '</div>' +
+      '<div class="tside">' + (t.completed ? '<span class="badge done">Done</span>' : riskBadge(riskOf(r))) +
+        '<div class="tbtns"><button type="button" class="mini" data-action="edit">Edit</button>' +
+        '<button type="button" class="mini danger" data-action="delete">Delete</button></div></div>' +
+      '</li>';
+  }).join('');
+}
+
+/* ---- dependency checkboxes in the form ---- */
+function getCheckedDeps() {
+  return Array.prototype.map.call(document.querySelectorAll('#depList input:checked'), i => i.value);
+}
+function renderDepList(selected) {
+  const box = $('depList');
+  const sel = new Set(selected || []);
+  const others = state.tasks.filter(t => t.id !== state.editingId).sort(byDeadline);
+  if (!others.length) {
+    box.innerHTML = '<p class="hint">No other tasks yet. Add one first, then you can link tasks together.</p>';
+    return;
+  }
+  box.innerHTML = others.map(t => {
+    const loop = state.editingId && dependsTransitively(t.id, state.editingId, state.tasks);
+    return '<label class="dep' + (loop ? ' off' : '') + '"><input type="checkbox" value="' + esc(t.id) + '"' +
+      (sel.has(t.id) && !loop ? ' checked' : '') + (loop ? ' disabled' : '') + '> <span>' + esc(t.name) +
+      ' <small>due ' + fmtDay(dayNumFromString(t.deadline)) + (t.completed ? ', done' : '') +
+      (loop ? ', would create a loop' : '') + '</small></span></label>';
+  }).join('');
+}
+
+/* =====================================================================
+   9b. CALENDAR (month / week / day views)
+   ===================================================================== */
+// Builds a lookup: day number -> { tasks due that day, ghosts finishing that day }.
+function buildCalMap(ctx) {
+  const map = {};
+  function slot(d) { return map[d] || (map[d] = { tasks: [], ghosts: [] }); }
+  state.tasks.forEach(t => slot(dayNumFromString(t.deadline)).tasks.push(t));
+  if (cal.showProjected) {
+    // A "ghost" = a flexible open task whose projected finish is later than its due date.
+    ctx.open.forEach(t => {
+      const r = ctx.sim[t.id];
+      if (r && !t.fixed && r.finish > r.deadline) slot(r.finish).ghosts.push(t);
+    });
+  }
+  Object.keys(map).forEach(k => {
+    map[k].tasks.sort((a, b) => (a.completed - b.completed) ||
+      (PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority]) || a.name.localeCompare(b.name));
+  });
+  return map;
+}
+// CSS class for a task: grey if done, otherwise by risk level (c0..c4).
+function entryClass(t, ghost, ctx) {
+  if (ghost) return 'cghost';
+  if (t.completed) return 'cdone';
+  return 'c' + riskOf(ctx.sim[t.id]);
+}
+function calEntries(day, map) {
+  const e = map[day] || { tasks: [], ghosts: [] };
+  return e.tasks.map(t => ({ t: t, ghost: false })).concat(e.ghosts.map(t => ({ t: t, ghost: true })));
+}
+function chipHTML(en, ctx) {
+  const t = en.t;
+  const tip = t.name + (en.ghost ? ' (projected finish, due ' + fmtDay(dayNumFromString(t.deadline)) + ')' : '') +
+              (t.fixed ? ' (fixed deadline)' : '');
+  return '<button type="button" class="cchip ' + entryClass(t, en.ghost, ctx) + '" data-cal-task="' + esc(t.id) + '" title="' + esc(tip) + '">' +
+    (t.fixed ? lockIcon() + ' ' : '') + (en.ghost ? 'Finish: ' : '') + esc(t.name) + '</button>';
+}
+
+function calTitleText() {
+  if (cal.mode === 'month') {
+    return new Date(cal.anchor * 86400000).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  }
+  if (cal.mode === 'week') {
+    const s = cal.anchor - mondayIndex(cal.anchor);
+    const yr = new Date((s + 6) * 86400000).getUTCFullYear();
+    return fmtDay(s) + ' to ' + fmtDay(s + 6) + ' ' + yr + ' (week ' + isoWeek(s) + ')';
+  }
+  return fmtLong(cal.anchor);
+}
+
+function monthHTML(ctx, map) {
+  const a = new Date(cal.anchor * 86400000);
+  const y = a.getUTCFullYear(), m = a.getUTCMonth();
+  const first = Math.floor(Date.UTC(y, m, 1) / 86400000);
+  const last = Math.floor(Date.UTC(y, m + 1, 1) / 86400000) - 1;
+  const start = first - mondayIndex(first);
+  const end = last + (6 - mondayIndex(last));
+  const today = todayNum();
+  let h = '<div class="mgrid" role="grid"><div class="mwk-h">Wk</div>' +
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => '<div class="mdow">' + d + '</div>').join('');
+  for (let d = start; d <= end; d++) {
+    if ((d - start) % 7 === 0) h += '<div class="mwk">W' + isoWeek(d) + '</div>';
+    const entries = calEntries(d, map);
+    const dt = new Date(d * 86400000);
+    const inMonth = d >= first && d <= last;
+    const label = dt.getUTCDate() === 1
+      ? dt.getUTCDate() + ' ' + dt.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })
+      : String(dt.getUTCDate());
+    const cls = 'mcell' + (inMonth ? '' : ' other') + (d === today ? ' today' : '') + (d === cal.sel ? ' sel' : '') +
+                (mondayIndex(d) >= 5 ? ' wknd' : '');
+    h += '<div class="' + cls + '" data-cal-day="' + d + '" role="gridcell">' +
+      '<button type="button" class="mnum" data-cal-open-day="' + d + '" aria-label="Open ' + esc(fmtLong(d)) + '">' + esc(label) + '</button>' +
+      '<div class="chips">' + entries.slice(0, 3).map(en => chipHTML(en, ctx)).join('') +
+        (entries.length > 3 ? '<button type="button" class="cmore" data-cal-more="' + d + '">+' + (entries.length - 3) + ' more</button>' : '') + '</div>' +
+      '<div class="dots">' + entries.slice(0, 6).map(en => '<span class="cdot ' + entryClass(en.t, en.ghost, ctx) + '"></span>').join('') + '</div>' +
+      '</div>';
+  }
+  return h + '</div>';
+}
+
+function weekHTML(ctx, map) {
+  const start = cal.anchor - mondayIndex(cal.anchor);
+  const today = todayNum();
+  let h = '<div class="wgrid">';
+  for (let i = 0; i < 7; i++) {
+    const d = start + i;
+    const entries = calEntries(d, map);
+    const dow = new Date(d * 86400000).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+    const cls = 'wday' + (d === today ? ' today' : '') + (d === cal.sel ? ' sel' : '') + (i >= 5 ? ' wknd' : '');
+    h += '<div class="' + cls + '" data-cal-day="' + d + '">' +
+      '<div class="wh"><b>' + dow + '</b> ' + fmtDay(d) + '</div>';
+    if (!entries.length) h += '<div class="wempty">No deadlines</div>';
+    entries.forEach(en => {
+      const t = en.t;
+      const r = ctx.sim[t.id];
+      const meta = en.ghost ? 'Projected finish (due ' + fmtDay(dayNumFromString(t.deadline)) + ')'
+        : fmtH(t.hours) + ' h, ' + t.priority + (t.completed ? ', done' : (r ? ', ' + RISK_NAMES[riskOf(r)] + ' risk' : ''));
+      h += '<button type="button" class="wentry ' + entryClass(t, en.ghost, ctx) + '" data-cal-task="' + esc(t.id) + '">' +
+        '<b>' + (t.fixed ? lockIcon() + ' ' : '') + esc(t.name) + '</b><small>' + esc(meta) + '</small></button>';
+    });
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+
+// List of everything on one day (used in the Day view and in the detail panel).
+function dayListHTML(day, ctx, map) {
+  const e = map[day] || { tasks: [], ghosts: [] };
+  let h = '';
+  if (!e.tasks.length && !e.ghosts.length) {
+    h = emptyBox('No deadlines on this day.');
+  } else {
+    h = '<ul class="mlist">';
+    e.tasks.forEach(t => {
+      const r = ctx.sim[t.id];
+      const prep = (!t.completed && r) ? 'Prep time: ' + fmtH(r.availHours) + ' h available for ' + fmtH(r.needHours) + ' h of work.' : 'Completed.';
+      h += '<li class="mrow"><div class="mr-body"><div class="mr-title">' + esc(t.name) + '</div>' +
+        '<div class="tag-line">' + fixTag(t) + '<span class="chip">' + esc(t.category) + '</span><span class="chip">' +
+        fmtH(t.hours) + ' h</span><span class="chip">' + esc(t.priority) + ' priority</span></div>' +
+        '<div class="small" style="margin-top:4px">' + esc(prep) + '</div></div>' +
+        '<div class="mr-side">' + (t.completed ? '<span class="badge done">Done</span>' : riskBadge(riskOf(r))) +
+        '<button type="button" class="mini" data-cal-edit="' + esc(t.id) + '">Edit</button></div></li>';
+    });
+    e.ghosts.forEach(t => {
+      const r = ctx.sim[t.id];
+      h += '<li class="mrow ghostrow"><div class="mr-body"><div class="mr-title">Projected finish: ' + esc(t.name) + '</div>' +
+        '<div class="small">Due ' + fmtDay(r.deadline) + ' but now expected to finish on ' + fmtDay(r.finish) +
+        ' (' + plural(r.finish - r.deadline, 'day') + ' late).</div></div>' +
+        '<div class="mr-side"><span class="badge src">Late</span></div></li>';
+    });
+    h += '</ul>';
+  }
+  h += '<div style="margin-top:10px"><button type="button" class="btn sm" data-cal-add="' + day + '">Add a task due on this day</button></div>';
+  return h;
+}
+
+function renderCalendar(ctx) {
+  document.querySelectorAll('[data-cal-mode]').forEach(b => {
+    const on = b.getAttribute('data-cal-mode') === cal.mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  $('calProjected').checked = cal.showProjected;
+  $('calTitle').textContent = calTitleText();
+
+  const body = $('calBody'), det = $('calDetail'), detCard = $('calDetailCard');
+  if (!state.tasks.length) {
+    body.innerHTML = emptyBox('No tasks yet, so the calendar is empty.<br><button type="button" class="btn primary sm" data-view="tasks">Add your first task</button>');
+    detCard.hidden = true;
+    return;
+  }
+  const map = buildCalMap(ctx);
+  if (cal.mode === 'month') body.innerHTML = monthHTML(ctx, map);
+  else if (cal.mode === 'week') body.innerHTML = weekHTML(ctx, map);
+  else body.innerHTML = '<h3>Deadlines on ' + esc(fmtLong(cal.anchor)) + '</h3>' + dayListHTML(cal.anchor, ctx, map);
+
+  // In month and week views, the selected day's tasks are listed in a panel underneath.
+  if (cal.mode === 'day') {
+    detCard.hidden = true;
+  } else {
+    detCard.hidden = false;
+    det.innerHTML = cal.sel === null
+      ? '<p class="hint">Click a day to see its tasks here.</p>'
+      : '<h2>Tasks on ' + esc(fmtLong(cal.sel)) + '</h2>' + dayListHTML(cal.sel, ctx, map);
+  }
+}
+
+/* ---- calendar actions ---- */
+function calShift(dir) {
+  if (cal.mode === 'month') {
+    const a = new Date(cal.anchor * 86400000);
+    cal.anchor = Math.floor(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + dir, 1) / 86400000);
+  } else if (cal.mode === 'week') {
+    cal.anchor += 7 * dir;
+  } else {
+    cal.anchor += dir;
+    cal.sel = cal.anchor;
+  }
+}
+function onCalendarClick(e) {
+  let el;
+  if ((el = e.target.closest('[data-cal-mode]'))) {
+    cal.mode = el.getAttribute('data-cal-mode');
+    if (cal.mode === 'day') { cal.anchor = (cal.sel !== null ? cal.sel : cal.anchor); cal.sel = cal.anchor; }
+    renderCalendar(computeContext());
+    return;
+  }
+  if ((el = e.target.closest('[data-cal-nav]'))) {
+    const k = el.getAttribute('data-cal-nav');
+    if (k === 'today') { cal.anchor = todayNum(); cal.sel = cal.anchor; }
+    else calShift(k === 'next' ? 1 : -1);
+    renderCalendar(computeContext());
+    return;
+  }
+  if ((el = e.target.closest('[data-cal-open-day]')) || (el = e.target.closest('[data-cal-more]'))) {
+    const d = parseInt(el.getAttribute('data-cal-open-day') || el.getAttribute('data-cal-more'), 10);
+    cal.mode = 'day'; cal.anchor = d; cal.sel = d;
+    renderCalendar(computeContext());
+    return;
+  }
+  if ((el = e.target.closest('[data-cal-edit]'))) {
+    const id = el.getAttribute('data-cal-edit');
+    if (byId(id)) { showView('tasks'); startEdit(id); }
+    return;
+  }
+  if ((el = e.target.closest('[data-cal-add]'))) {
+    const d = parseInt(el.getAttribute('data-cal-add'), 10);
+    showView('tasks');
+    resetForm();
+    $('fDeadline').value = stringFromDayNum(d);
+    $('fName').focus();
+    toast('Deadline set to ' + fmtDay(d) + '. Fill in the rest and press Add task.');
+    return;
+  }
+  // A click on a task chip selects the day that chip sits on; so does a click on the day itself.
+  if ((el = e.target.closest('[data-cal-task]')) || (el = e.target.closest('[data-cal-day]'))) {
+    const holder = e.target.closest('[data-cal-day]');
+    if (holder) {
+      cal.sel = parseInt(holder.getAttribute('data-cal-day'), 10);
+      renderCalendar(computeContext());
+    }
+  }
+}
+
+/* ---- simulator controls ---- */
+function syncDraft() { draft = { taskId: state.settings.delayTaskId, days: state.settings.delayDays }; }
+
+function updatePending() {
+  const changed = draft.taskId !== state.settings.delayTaskId || draft.days !== state.settings.delayDays;
+  $('simPending').textContent = changed ? 'Not applied yet. Press Run simulation.' : '';
+}
+
+function renderSimControls(ctx) {
+  const sel = $('delayTask'), slider = $('delayDays');
+  if (!ctx.eligible.length) {
+    sel.innerHTML = '<option value="">No open task without a fixed date</option>';
+    sel.disabled = true; slider.disabled = true; $('runSimBtn').disabled = true;
+    slider.value = 0;
+    draft.days = 0;
+  } else {
+    sel.disabled = false; slider.disabled = false; $('runSimBtn').disabled = false;
+    if (!ctx.eligible.some(t => t.id === draft.taskId)) syncDraft();
+    sel.innerHTML = ctx.eligible.map(t =>
+      '<option value="' + esc(t.id) + '"' + (t.id === draft.taskId ? ' selected' : '') + '>' +
+      esc(t.name) + ' (due ' + fmtDay(dayNumFromString(t.deadline)) + ')</option>').join('');
+    slider.value = draft.days;
+  }
+  $('delayLabel').textContent = draft.days === 0 ? 'No delay' : plural(draft.days, 'day');
+  $('capacity').value = state.settings.capacity;
+  updatePending();
+}
+
+/* ---- simulator results: plain-language explanation ---- */
+function renderSimResults(ctx) {
+  const mBox = $('simMetrics'), eBox = $('simExplain');
+  if (!ctx.src || ctx.D === 0) {
+    mBox.innerHTML = '';
+    eBox.innerHTML = emptyBox(esc(simSummary(ctx).text));
+    return;
+  }
+  const others = ctx.open.filter(t => ctx.affected[t.id] && t.id !== ctx.src.id);
+  const newConf = Math.max(0, countShort(ctx.sim) - countShort(ctx.orig));
+  mBox.innerHTML =
+    '<div class="metric"><b>' + others.length + '</b><span>Other tasks affected</span></div>' +
+    '<div class="metric' + (newConf ? ' alert' : '') + '"><b>' + newConf + '</b><span>New deadline conflicts</span></div>' +
+    '<div class="metric"><b>' + (ctx.tol >= 3 ? '3+ days' : plural(ctx.tol, 'day')) + '</b><span>Delay this task can safely absorb</span></div>';
+
+  const a = ctx.orig[ctx.src.id], b = ctx.sim[ctx.src.id];
+  const L = ['<b>' + esc(ctx.src.name) + '</b> slips by ' + plural(ctx.D, 'day') + ', so it now finishes on ' +
+             fmtDay(b.finish) + ' instead of ' + fmtDay(a.finish) + '.'];
+  others.forEach(t => {
+    const o = ctx.orig[t.id], s = ctx.sim[t.id];
+    if (t.fixed) {
+      L.push('<b>' + esc(t.name) + '</b> has a fixed date (' + fmtDay(s.deadline) + ') and cannot move, so its prep time shrinks from ' +
+        fmtH(o.availHours) + ' h to ' + fmtH(s.availHours) + ' h' +
+        (s.shortfall > 0 ? ', which is ' + fmtH(s.shortfall) + ' h less than the ' + fmtH(s.needHours) + ' h of work it needs.'
+                         : '. That is still enough for the work.'));
+    } else {
+      const parts = [];
+      if (s.start > o.start) parts.push('it can only start on ' + fmtDay(s.start) + ' (was ' + fmtDay(o.start) + ')');
+      if (s.finish > o.finish) parts.push('it finishes ' + plural(s.finish - o.finish, 'day') + ' late, on ' + fmtDay(s.finish));
+      else if (s.availHours < o.availHours) parts.push('its prep time shrinks from ' + fmtH(o.availHours) + ' h to ' + fmtH(s.availHours) + ' h');
+      if (!parts.length) parts.push('its risk level changes');
+      L.push('<b>' + esc(t.name) + '</b>: ' + parts.join(' and ') + '.');
+    }
+  });
+  L.push(newConf === 0
+    ? '<b>No new deadline conflicts.</b> Spare time in your plan absorbs this delay.'
+    : '<b>' + plural(newConf, 'task') + ' can no longer be finished in time.</b> See the Recovery Plan for fixes.');
+  eBox.innerHTML = '<ul class="explain">' + L.map(x => '<li>' + x + '</li>').join('') + '</ul>';
+}
+
+/* ---- affected tasks (simulator) ---- */
+function renderAffected(ctx) {
+  const box = $('affected');
+  if (!ctx.src || ctx.D === 0) {
+    box.innerHTML = emptyBox('Nothing is affected yet. Choose a task, set a delay above 0 and press Run simulation.');
+    return;
+  }
+  const items = ctx.open.filter(t => ctx.affected[t.id]);
+  let html = items.map(t => {
+    const a = ctx.orig[t.id], b = ctx.sim[t.id];
+    const L = [];
+    if (b.start > a.start) L.push('Start pushed back ' + plural(b.start - a.start, 'day') + ' (' + fmtDay(a.start) + ' to ' + fmtDay(b.start) + ')');
+    if (b.finish > a.finish) L.push('Finish moves ' + plural(b.finish - a.finish, 'day') + ' later (' + fmtDay(a.finish) + ' to ' + fmtDay(b.finish) + ')');
+    if (b.availHours < a.availHours) L.push('Prep time shrinks from ' + fmtH(a.availHours) + ' h to ' + fmtH(b.availHours) + ' h');
+    b.conflicts.forEach(c => L.push(c));
+    return '<div class="aff"><div class="aff-head"><span><strong>' + esc(t.name) + '</strong> ' + fixTag(t) + '</span><span>' +
+      (b.isSource ? '<span class="badge src">Delayed task</span> ' : '') +
+      riskBadge(riskOf(a)) + '<span class="arrow">to</span>' + riskBadge(riskOf(b)) + '</span></div>' +
+      '<ul>' + L.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  }).join('');
+  if (items.length <= 1) html += '<p class="hint">No other task is affected. Spare time in the plan absorbs this delay.</p>';
+  html += '<p class="hint">' + plural(ctx.open.length - items.length, 'open task') + ' not affected.</p>';
+  box.innerHTML = html;
+}
+
+/* ---- compact original-vs-simulated table (simulator) ---- */
+function renderSimTable(ctx) {
+  const box = $('simTable');
+  if (!ctx.open.length) {
+    box.innerHTML = emptyBox(state.tasks.length ? 'All tasks are completed. Nothing left to schedule.' : 'No tasks yet. Add tasks to compare schedules.');
+    return;
+  }
+  const rows = ctx.open.map(t => {
+    const a = ctx.orig[t.id], b = ctx.sim[t.id];
+    const ch = ctx.D > 0 && ctx.affected[t.id];
+    const la = riskOf(a), lb = riskOf(b);
+    const startBad = b.start > a.start, finBad = b.finish > a.finish, prepBad = b.availHours < a.availHours;
+    return '<tr' + (ch ? ' class="chg"' : '') + '>' +
+      '<td><strong>' + esc(t.name) + '</strong><div class="tag-line">' + fixTag(t) +
+        (b.isSource ? '<span class="badge src">Delayed</span>' : '') + '</div></td>' +
+      '<td>' + fmtDay(a.start) + ' to ' + fmtDay(a.finish) + '</td>' +
+      '<td><span class="' + (startBad ? 'cell-bad' : '') + '">' + fmtDay(b.start) + '</span> to <span class="' + (finBad ? 'cell-bad' : '') + '">' + fmtDay(b.finish) + '</span></td>' +
+      '<td>' + fmtH(a.availHours) + ' h to <span class="' + (prepBad ? 'cell-bad' : '') + '">' + fmtH(b.availHours) + ' h</span><div class="small">needs ' + fmtH(b.needHours) + ' h</div></td>' +
+      '<td>' + (la === lb ? riskBadge(la) : riskBadge(la) + '<span class="arrow">to</span>' + riskBadge(lb)) + '</td></tr>';
+  }).join('');
+  box.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Task</th><th>Original (start to finish)</th>' +
+    '<th>Simulated (start to finish)</th><th>Prep time available</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+
+/* =====================================================================
+   10. DEPENDENCY MAP (left-to-right directed graph, inline SVG)
+   ===================================================================== */
+// Splits a title into lines so the FULL title is always shown on the card.
+function wrapText(s, max) {
+  const words = s.split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  words.forEach(w => {
+    while (w.length > max) {
+      if (cur) { lines.push(cur); cur = ''; }
+      lines.push(w.slice(0, max));
+      w = w.slice(max);
+    }
+    if (!cur) cur = w;
+    else if ((cur + ' ' + w).length <= max) cur += ' ' + w;
+    else { lines.push(cur); cur = w; }
+  });
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [''];
+}
+
+function nodeStatus(t, ctx) {
+  if (t.completed) return { key: 'done', label: 'Completed' };
+  const r = ctx.sim[t.id], a = ctx.orig[t.id];
+  if (ctx.src && ctx.D > 0 && t.id === ctx.src.id) {
+    return { key: 'src', label: 'Delayed +' + plural(ctx.D, 'day') };
+  }
+  if (ctx.D > 0 && ctx.affected[t.id]) {
+    if (r.shortfall > 0) return { key: 'aff', label: 'Conflict: short by ' + fmtH(r.shortfall) + ' h' };
+    if (r.finish > a.finish) return { key: 'aff', label: 'Pushed ' + plural(r.finish - a.finish, 'day') + ' later' };
+    return { key: 'aff', label: 'Less prep time (-' + fmtH(a.availHours - r.availHours) + ' h)' };
+  }
+  const lvl = riskOf(r);
+  if (r.overdue) return { key: 'risk', label: 'Overdue' };
+  if (lvl === 3) return { key: 'risk', label: 'Already short on time' };
+  if (lvl === 2) return { key: 'risk', label: 'Tight schedule' };
+  return { key: 'ok', label: 'On track' };
+}
+const NODE_COLORS = {
+  src:  { stroke: '#E8710A', fill: '#FFF1E2', text: '#8A4100' },
+  aff:  { stroke: '#C62840', fill: '#FDECEF', text: '#8E1729' },
+  ok:   { stroke: '#237A5F', fill: '#E8F5EF', text: '#1B6049' },
+  risk: { stroke: '#A86F00', fill: '#FBF3DC', text: '#6F4A00' },
+  done: { stroke: '#9AA3B8', fill: '#EEF0F4', text: '#566079' }
+};
+
+function chainOf(id) {
+  const set = new Set([id]);
+  (function up(x) {
+    const t = byId(x);
+    if (!t) return;
+    t.dependsOn.forEach(d => { if (byId(d) && !set.has(d)) { set.add(d); up(d); } });
+  })(id);
+  (function down(x) {
+    state.tasks.forEach(t => {
+      if (t.dependsOn.indexOf(x) >= 0 && !set.has(t.id)) { set.add(t.id); down(t.id); }
+    });
+  })(id);
+  return set;
+}
+
+function renderGraph(ctx) {
+  const box = $('graph'), detail = $('graphDetail');
+  const all = state.tasks;
+  if (graphFocus && !byId(graphFocus)) graphFocus = null;
+
+  if (!all.length) {
+    box.innerHTML = emptyBox('No tasks yet. Add tasks first, then link them to see the map.<br><button type="button" class="btn primary sm" data-view="tasks">Go to My Tasks</button>');
+    detail.textContent = '';
+    return;
+  }
+  const linked = new Set();
+  all.forEach(t => t.dependsOn.forEach(d => { if (byId(d)) { linked.add(t.id); linked.add(d); } }));
+  const nodes = all.filter(t => linked.has(t.id));
+  if (!nodes.length) {
+    box.innerHTML = emptyBox('No dependencies yet. When you add or edit a task, tick <b>Depends on</b> to say which tasks must finish first. ' +
+      'Example: "Write report" depends on "Collect data".<br><button type="button" class="btn primary sm" data-view="tasks">Go to My Tasks</button>');
+    detail.textContent = '';
+    return;
+  }
+
+  const NW = 270, GX = 90, GY = 24, PAD = 20, CHARS = 28, LH = 16;
+
+  const memo = {};
+  function levelOf(id, depth) {
+    if (memo[id] !== undefined) return memo[id];
+    if (depth > 60) return 0;
+    const t = byId(id);
+    let l = 0;
+    if (t) t.dependsOn.forEach(d => { if (byId(d)) l = Math.max(l, levelOf(d, depth + 1) + 1); });
+    memo[id] = l;
+    return l;
+  }
+  let maxLevel = 0;
+  nodes.forEach(t => { maxLevel = Math.max(maxLevel, levelOf(t.id, 0)); });
+  const cols = [];
+  for (let l = 0; l <= maxLevel; l++) cols.push([]);
+  nodes.slice().sort(byDeadline).forEach(t => cols[levelOf(t.id, 0)].push(t));
+
+  const rowOf = {};
+  function reindex(l) { cols[l].forEach((t, i) => { rowOf[t.id] = i; }); }
+  for (let l = 0; l <= maxLevel; l++) reindex(l);
+  const succ = {};
+  nodes.forEach(t => { succ[t.id] = []; });
+  nodes.forEach(t => t.dependsOn.forEach(d => { if (succ[d]) succ[d].push(t.id); }));
+  function bary(t, ids) {
+    const v = ids.filter(id => rowOf[id] !== undefined).map(id => rowOf[id]);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : rowOf[t.id];
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    for (let l = 1; l <= maxLevel; l++) {
+      cols[l].sort((a, b) => (bary(a, a.dependsOn) - bary(b, b.dependsOn)) || byDeadline(a, b));
+      reindex(l);
+    }
+    for (let l = maxLevel - 1; l >= 0; l--) {
+      cols[l].sort((a, b) => (bary(a, succ[a.id]) - bary(b, succ[b.id])) || byDeadline(a, b));
+      reindex(l);
+    }
+  }
+
+  const lines = {};
+  let maxLines = 1;
+  nodes.forEach(t => { lines[t.id] = wrapText(t.name, CHARS); maxLines = Math.max(maxLines, lines[t.id].length); });
+  const NH = maxLines * LH + 68;
+
+  const ypos = {};
+  for (let l = 0; l <= maxLevel; l++) {
+    let prevBottom = PAD - GY;
+    cols[l].forEach(t => {
+      let desired = PAD;
+      const pv = t.dependsOn.filter(id => ypos[id] !== undefined);
+      if (l > 0 && pv.length) desired = pv.reduce((s, id) => s + ypos[id], 0) / pv.length;
+      const y = Math.max(desired, prevBottom + GY, PAD);
+      ypos[t.id] = y;
+      prevBottom = y + NH;
+    });
+  }
+  let maxBottom = 0;
+  nodes.forEach(t => { maxBottom = Math.max(maxBottom, ypos[t.id] + NH); });
+  const W = PAD * 2 + (maxLevel + 1) * NW + maxLevel * GX;
+  const H = maxBottom + PAD;
+  const xOf = t => PAD + levelOf(t.id, 0) * (NW + GX);
+
+  const chain = graphFocus ? chainOf(graphFocus) : null;
+  const dimmed = id => chain && !chain.has(id);
+
+  let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H +
+    '" role="group" aria-label="Dependency graph. Arrows point from a task to the tasks that depend on it.">' +
+    '<defs>' +
+    '<marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8791A8"/></marker>' +
+    '<marker id="arrR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#C62840"/></marker>' +
+    '</defs>';
+
+  nodes.forEach(t => t.dependsOn.forEach(d => {
+    const p = byId(d);
+    if (!p) return;
+    const x1 = xOf(p) + NW, y1 = ypos[p.id] + NH / 2, x2 = xOf(t) - 1, y2 = ypos[t.id] + NH / 2;
+    const dx = Math.max(30, (x2 - x1) / 2);
+    const hot = ctx.D > 0 && ctx.affected[t.id] && ctx.affected[p.id];
+    const faded = chain && !(chain.has(p.id) && chain.has(t.id));
+    svg += '<path d="M' + x1 + ' ' + y1 + ' C' + (x1 + dx) + ' ' + y1 + ' ' + (x2 - dx) + ' ' + y2 + ' ' + x2 + ' ' + y2 +
+      '" fill="none" stroke="' + (hot ? '#C62840' : '#8791A8') + '" stroke-width="' + (hot ? 2.8 : 2) +
+      '" opacity="' + (faded ? 0.15 : 1) + '" marker-end="url(#' + (hot ? 'arrR' : 'arrG') + ')"/>';
+  }));
+
+  nodes.forEach(t => {
+    const x = xOf(t), y = ypos[t.id];
+    const st = nodeStatus(t, ctx);
+    const col = NODE_COLORS[st.key];
+    const dl = dayNumFromString(t.deadline);
+    const titleLines = lines[t.id];
+    const dueY = y + 12 + maxLines * LH + 16;
+    const pillY = dueY + 8;
+    const pillW = Math.min(NW - 28, st.label.length * 6.6 + 22);
+    const isFocus = graphFocus === t.id;
+    svg += '<g class="gnode" data-id="' + esc(t.id) + '" tabindex="0" role="button" opacity="' + (dimmed(t.id) ? 0.28 : 1) +
+      '" aria-label="' + esc(t.name + ', due ' + fmtDay(dl) + ', ' + st.label + (t.fixed ? ', fixed deadline' : '')) + '">' +
+      '<title>' + esc(t.name) + ' | Due ' + fmtDay(dl) + ' | ' + esc(st.label) + (t.fixed ? ' | Fixed deadline' : '') + '</title>' +
+      '<rect class="card-rect" x="' + x + '" y="' + y + '" width="' + NW + '" height="' + NH + '" rx="10" fill="' + col.fill +
+        '" stroke="' + col.stroke + '" stroke-width="' + (isFocus || st.key === 'src' ? 3.5 : 2) + '"/>';
+    titleLines.forEach((ln, i) => {
+      svg += '<text x="' + (x + 14) + '" y="' + (y + 12 + 12 + i * LH) + '" font-size="13" font-weight="700" fill="#16213E" font-family="Segoe UI,system-ui,Arial,sans-serif">' + esc(ln) + '</text>';
+    });
+    if (t.fixed) {
+      svg += '<g transform="translate(' + (x + NW - 26) + ' ' + (y + 10) + ')"><title>Fixed deadline</title>' +
+        '<rect x="0" y="6" width="12" height="9" rx="2" fill="#16213E"/>' +
+        '<path d="M2.5 6V4.5a3.5 3.5 0 0 1 7 0V6" fill="none" stroke="#16213E" stroke-width="1.8"/></g>';
+    }
+    svg += '<text x="' + (x + 14) + '" y="' + dueY + '" font-size="12" fill="#566079" font-family="Segoe UI,system-ui,Arial,sans-serif">Due ' +
+        fmtDay(dl) + ' (' + esc(relDay(dl)) + ')</text>' +
+      '<rect x="' + (x + 14) + '" y="' + pillY + '" width="' + pillW + '" height="20" rx="10" fill="' + col.stroke + '" fill-opacity="0.16"/>' +
+      '<text x="' + (x + 14 + pillW / 2) + '" y="' + (pillY + 14) + '" font-size="11.5" font-weight="700" fill="' + col.text +
+        '" text-anchor="middle" font-family="Segoe UI,system-ui,Arial,sans-serif">' + esc(st.label) + '</text></g>';
+  });
+  svg += '</svg>';
+  box.innerHTML = '<div class="graph-scroll">' + svg + '</div>';
+
+  if (graphFocus) {
+    const f = byId(graphFocus);
+    const needs = f.dependsOn.map(nameOf).filter(Boolean);
+    const blocks = state.tasks.filter(t => t.dependsOn.indexOf(f.id) >= 0).map(t => t.name);
+    detail.innerHTML = '<b>' + esc(f.name) + '</b>: ' +
+      (needs.length ? 'needs ' + needs.map(n => '"' + esc(n) + '"').join(', ') + ' finished first' : 'has no prerequisites') + '; ' +
+      (blocks.length ? 'tasks waiting for it: ' + blocks.map(n => '"' + esc(n) + '"').join(', ') + '.' : 'no task is waiting for it.') +
+      ' Click the card again to clear the highlight.';
+  } else {
+    detail.textContent = 'Tip: click a card to highlight everything it depends on and everything that depends on it.';
+  }
+}
+
+/* ---- dependencies explained in plain English ---- */
+function renderDepExplain(ctx) {
+  const box = $('depExplain');
+  const items = [];
+  state.tasks.slice().sort(byDeadline).forEach(t => {
+    t.dependsOn.forEach(d => {
+      const p = byId(d);
+      if (!p) return;
+      const pn = '<b>' + esc(p.name) + '</b>', tn = '<b>' + esc(t.name) + '</b>';
+      let s, hot = false;
+      if (p.completed) {
+        s = tn + ' needed ' + pn + ', which is already completed, so nothing is blocking it.';
+      } else if (t.completed) {
+        s = tn + ' is already completed. It depended on ' + pn + '.';
+      } else {
+        const pdl = dayNumFromString(p.deadline), tdl = dayNumFromString(t.deadline);
+        s = tn + ' cannot start until ' + pn + ' is finished. ' + esc(p.name) + ' is due ' + fmtDay(pdl) +
+            ' and ' + esc(t.name) + ' is due ' + fmtDay(tdl) + (t.fixed ? ' (a fixed date that cannot move).' : '.');
+        if (pdl > tdl) s += ' Warning: the prerequisite is due after this task.';
+        const a = ctx.orig[t.id], b = ctx.sim[t.id];
+        if (ctx.D > 0 && ctx.affected[p.id] && ctx.affected[t.id] && a && b && b.start > a.start) {
+          s += ' In the simulation, ' + esc(p.name) + ' finishes on ' + fmtDay(ctx.sim[p.id].finish) + ', so ' + esc(t.name) +
+               ' can only start on ' + fmtDay(b.start) + ' instead of ' + fmtDay(a.start) + '.';
+          hot = true;
+        }
+      }
+      items.push('<li' + (hot ? ' class="hot"' : '') + '>' + s + '</li>');
+    });
+  });
+  box.innerHTML = items.length
+    ? '<ul class="deplist">' + items.join('') + '</ul>'
+    : emptyBox('Explanations appear here once you link tasks using <b>Depends on</b> in My Tasks.');
+}
+
+/* =====================================================================
+   11. RECOVERY PLAN SECTION
+   ===================================================================== */
+function scheduleRow(t, r, base, isSim, ctx) {
+  const lvl = riskOf(r);
+  const pct = Math.max(0, Math.min(100, Math.round(r.availHours / r.needHours * 100)));
+  const changed = isSim && ctx.affected[t.id];
+  let extra = '';
+  if (isSim && changed) {
+    const L = [];
+    if (r.start > base.start) L.push('Starts ' + plural(r.start - base.start, 'day') + ' later');
+    if (r.finish > base.finish) L.push('Finishes ' + plural(r.finish - base.finish, 'day') + ' later');
+    if (r.availHours < base.availHours) L.push('Prep time ' + fmtH(base.availHours) + ' h to ' + fmtH(r.availHours) + ' h (-' + fmtH(base.availHours - r.availHours) + ' h)');
+    if (L.length) extra += '<div class="delta">' + L.map(esc).join('. ') + '.</div>';
+  }
+  if (r.conflicts.length && (isSim || r.shortfall > 0 || r.overdue)) {
+    extra += '<div class="delta">' + r.conflicts.map(esc).join(' ') + '</div>';
+  }
+  return '<li class="srow' + (changed ? ' changed' : '') + '">' +
+    '<div class="srow-top"><strong>' + esc(t.name) + '</strong>' + riskBadge(lvl) + '</div>' +
+    '<div class="tag-line">' + fixTag(t) + (isSim && r.isSource ? '<span class="badge src">Delayed</span>' : '') + '</div>' +
+    '<div class="small" style="margin-top:4px">Start ' + fmtDay(r.start) + ', finish ' + fmtDay(r.finish) + ' (due ' + fmtDay(r.deadline) + ')</div>' +
+    '<div class="bar"><span class="f' + lvl + '" style="width:' + pct + '%"></span></div>' +
+    '<div class="small">' + plural(r.windowDays, 'prep day') + ': ' + fmtH(r.availHours) + ' h available for ' + fmtH(r.needHours) + ' h of work</div>' +
+    extra + '</li>';
+}
+
+function buildRecovery(ctx) {
+  const src = ctx.src, D = ctx.D, tol = ctx.tol, orig = ctx.orig, sim = ctx.sim;
+  const cap = state.settings.capacity;
+  const items = [];
+  const srcDeadline = dayNumFromString(src.deadline);
+
+  if (tol >= D) {
+    items.push({ level: 0, title: 'This delay is absorbed',
+      lines: ['Spare time covers a ' + plural(D, 'day') + ' slip on "' + esc(src.name) + '". No task gets a new deadline conflict.',
+              'Rule used: a dependent task only moves when its prep window is too small for its hours.'] });
+  } else {
+    const claw = D - tol;
+    items.push({ level: 3, title: 'Step 1: win back ' + plural(claw, 'day') + ' on "' + esc(src.name) + '"',
+      lines: ['Aim to finish it by ' + fmtDay(srcDeadline + tol) + ' instead of ' + fmtDay(srcDeadline + D) + '.',
+              'That needs about ' + fmtH(claw * cap) + ' extra work hours (' + plural(claw, 'day') + ' × ' + cap + ' h per day).',
+              'Your plan can safely absorb a slip of up to ' + plural(tol, 'day') + ' on this task.'] });
+  }
+
+  const trouble = ctx.open.filter(t => sim[t.id].shortfall > 0 && !sim[t.id].overdue)
+    .sort((a, b) => byDeadline(a, b) || PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority]);
+
+  trouble.forEach(t => {
+    const r = sim[t.id];
+    const L = [];
+    const wasTight = orig[t.id] && orig[t.id].shortfall > 0;
+    L.push('Short by ' + fmtH(r.shortfall) + ' h: needs ' + fmtH(r.needHours) + ' h but only ' + fmtH(r.availHours) + ' h fit between ' +
+           fmtDay(r.start) + ' and ' + fmtDay(r.deadline) + (wasTight ? ' (already tight before the delay).' : '.'));
+    if (r.windowDays > 0) {
+      L.push('Rule "spread the gap": add about ' + fmtH(Math.ceil(r.shortfall / r.windowDays * 10) / 10) + ' h per day on each of the ' +
+             plural(r.windowDays, 'remaining day') + ', on top of your normal ' + cap + ' h.');
+    } else {
+      L.push('Rule "no window": there are no working days left between the prerequisites and this date.');
+    }
+    if (t.fixed) {
+      if (r.availHours > 0) L.push('Rule "fixed deadline": the date cannot move, so plan a reduced version first. Put the must-have parts into the ' + fmtH(r.availHours) + ' h you do have.');
+      else L.push('Rule "fixed deadline": the date cannot move and no time is left. Ask your lecturer about a short extension or partial credit, and do the must-have parts first.');
+    } else {
+      L.push('Rule "flexible task, ask for time": request an extension of about ' + plural(Math.ceil(r.shortfall / cap), 'day') + ', or accept a later finish than ' + fmtDay(r.deadline) + '.');
+    }
+    const lenders = ctx.open.filter(o => o.id !== t.id && !o.fixed &&
+        PRIORITY_RANK[o.priority] < PRIORITY_RANK[t.priority] &&
+        sim[o.id].slackHours >= 2 && sim[o.id].shortfall === 0 &&
+        dayNumFromString(o.deadline) >= r.start)
+      .sort((a, b) => sim[b.id].slackHours - sim[a.id].slackHours).slice(0, 2);
+    lenders.forEach(o => {
+      L.push('Rule "free up hours": pause "' + esc(o.name) + '" (' + o.priority + ' priority, ' + fmtH(sim[o.id].slackHours) + ' h spare) to make room.');
+    });
+    t.dependsOn.forEach(pid => {
+      if (sim[pid] && orig[pid] && sim[pid].finish > orig[pid].finish) {
+        L.push('Rule "start in parallel": begin the parts that do not need the output of "' + esc(nameOf(pid)) + '" (outline, setup, reading) now.');
+      }
+    });
+    items.push({ level: 3, title: 'Fix "' + esc(t.name) + '" (due ' + fmtDay(r.deadline) + (t.fixed ? ', fixed deadline' : ', flexible') + ')', lines: L });
+  });
+
+  const order = ctx.open.filter(t => sim[t.id].shortfall > 0 || riskOf(sim[t.id]) >= 2)
+    .sort((a, b) => byDeadline(a, b) || PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority]).slice(0, 6);
+  if (order.length) {
+    items.push({ level: 2, numbered: true, title: 'Suggested order of work (earliest deadline first, then priority)',
+      lines: order.map(t => esc(t.name) + ', due ' + fmtDay(dayNumFromString(t.deadline)) + ' (' + RISK_NAMES[riskOf(sim[t.id])] + ' risk)') });
+  }
+  return items;
+}
+
+function renderRecoveryView(ctx) {
+  const s = simSummary(ctx);
+  const ban = $('recScenario');
+  ban.classList.remove('ok', 'warn');
+  if (s.cls) ban.classList.add(s.cls);
+  $('recScenarioText').textContent = s.text;
+
+  const cmp = $('recCompare');
+  if (!ctx.open.length) {
+    cmp.innerHTML = emptyBox(state.tasks.length ? 'All tasks are completed. Nothing left to schedule.' : 'No tasks yet. Add tasks to see schedules.');
+  } else {
+    const label = (ctx.src && ctx.D > 0) ? 'Simulated (' + esc(ctx.src.name) + ' +' + ctx.D + 'd)' : 'Simulated (no delay applied)';
+    cmp.innerHTML = '<div class="compare">' +
+      '<div><h3>Original plan</h3><ul class="slist">' +
+        ctx.open.map(t => scheduleRow(t, ctx.orig[t.id], null, false, ctx)).join('') + '</ul></div>' +
+      '<div><h3>' + label + '</h3><ul class="slist">' +
+        ctx.open.map(t => scheduleRow(t, ctx.sim[t.id], ctx.orig[t.id], true, ctx)).join('') + '</ul></div></div>';
+  }
+
+  const box = $('recovery');
+  if (!ctx.src || ctx.D === 0) {
+    box.innerHTML = emptyBox('No recovery plan needed yet. Run a simulation with a delay above 0 and the suggestions appear here.<br>' +
+      '<button type="button" class="btn primary sm" data-view="simulator">Open the simulator</button>');
+    return;
+  }
+  box.innerHTML = buildRecovery(ctx).map(it => {
+    const tag = it.numbered ? 'ol' : 'ul';
+    return '<article class="plan l' + it.level + '"><h3>' + it.title + '</h3><' + tag + '>' +
+      it.lines.map(l => '<li>' + l + '</li>').join('') + '</' + tag + '></article>';
+  }).join('');
+}
+
+/* =====================================================================
+   12. FORM: add, edit, validate (logic unchanged)
+   ===================================================================== */
+function showErrors(list) {
+  const box = $('formErrors');
+  box.innerHTML = '<ul>' + list.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>';
+  box.hidden = false;
+}
+function clearErrors() { $('formErrors').hidden = true; $('formErrors').innerHTML = ''; }
+
+function resetForm() {
+  state.editingId = null;
+  $('taskForm').reset();
+  $('fPriority').value = 'Medium';
+  $('fCategory').value = 'Assignment';
+  $('formTitle').textContent = 'Add a task';
+  $('saveBtn').textContent = 'Add task';
+  $('cancelEditBtn').hidden = true;
+  clearErrors();
+  renderDepList([]);
+}
+
+function startEdit(id) {
+  const t = byId(id);
+  if (!t) return;
+  state.editingId = id;
+  $('fName').value = t.name;
+  $('fDeadline').value = t.deadline;
+  $('fHours').value = t.hours;
+  $('fPriority').value = t.priority;
+  $('fCategory').value = t.category;
+  $('fFixed').checked = t.fixed;
+  $('formTitle').textContent = 'Edit task';
+  $('saveBtn').textContent = 'Save changes';
+  $('cancelEditBtn').hidden = false;
+  clearErrors();
+  renderDepList(t.dependsOn);
+  $('taskForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('fName').focus();
+}
+
+function onSubmit(e) {
+  e.preventDefault();
+  const errors = [];
+  const name = $('fName').value.trim();
+  const deadline = $('fDeadline').value;
+  const hours = parseFloat($('fHours').value);
+  const priority = $('fPriority').value;
+  const category = $('fCategory').value;
+  const deps = getCheckedDeps();
+
+  if (!name) errors.push('Enter a task name.');
+  else if (name.length > 80) errors.push('Keep the task name under 80 characters.');
+  if (!deadline) errors.push('Choose a deadline date.');
+  else if (!isValidDateString(deadline)) errors.push('The deadline is not a valid date (use a year between 2000 and 2100).');
+  if (!isFinite(hours) || hours <= 0) errors.push('Enter the duration in hours as a number above 0, for example 2.5.');
+  else if (hours > 200) errors.push('Duration looks too large. Use 200 hours or less.');
+  if (PRIORITIES.indexOf(priority) < 0) errors.push('Choose a priority.');
+  if (CATEGORIES.indexOf(category) < 0) errors.push('Choose a category.');
+
+  if (state.editingId) {
+    deps.forEach(d => {
+      if (d === state.editingId || dependsTransitively(d, state.editingId, state.tasks)) {
+        errors.push('"' + nameOf(d) + '" cannot be a prerequisite because it would create a loop.');
+      }
+    });
+  }
+  if (errors.length) { showErrors(errors); return; }
+
+  const data = { name: name, deadline: deadline, hours: Math.round(hours * 10) / 10, priority: priority,
+                 category: category, fixed: $('fFixed').checked, dependsOn: deps };
+  if (state.editingId) {
+    Object.assign(byId(state.editingId), data);
+    toast('Task updated.');
+  } else {
+    state.tasks.push(Object.assign({ id: newId(), completed: false }, data));
+    toast('Task added.');
+  }
+
+  const dl = dayNumFromString(deadline);
+  const late = deps.filter(d => byId(d) && dayNumFromString(byId(d).deadline) > dl).map(nameOf);
+  if (late.length) toast('Heads up: "' + late[0] + '" is due after this task, so this link will always conflict.', 'error');
+
+  save();
+  resetForm();
+  renderAll();
+}
+
+/* =====================================================================
+   13. BUTTON + INPUT ACTIONS
+   ===================================================================== */
+function onTaskListClick(e) {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const li = el.closest('.task');
+  const id = li && li.getAttribute('data-id');
+  const t = id && byId(id);
+  if (!t) return;
+  const action = el.getAttribute('data-action');
+
+  if (action === 'edit') { startEdit(id); return; }
+
+  if (action === 'delete') {
+    if (!confirm('Delete "' + t.name + '"? Tasks that depend on it will lose that link.')) return;
+    state.tasks = state.tasks.filter(x => x.id !== id);
+    state.tasks.forEach(x => { x.dependsOn = x.dependsOn.filter(d => d !== id); });
+    if (state.editingId === id) resetForm();
+    if (graphFocus === id) graphFocus = null;
+    save(); renderAll();
+    toast('Task deleted.');
+  }
+}
+function onTaskListChange(e) {
+  const el = e.target;
+  if (el.getAttribute('data-action') !== 'toggle') return;
+  const li = el.closest('.task');
+  const t = li && byId(li.getAttribute('data-id'));
+  if (!t) return;
+  t.completed = el.checked;
+  save(); renderAll();
+  toast(t.completed ? 'Marked as completed.' : 'Marked as open again.');
+}
+
+function onResetDemo() {
+  if (!confirm('Replace all your tasks with the sample college tasks?')) return;
+  state.tasks = sampleTasks();
+  state.settings = Object.assign({}, DEFAULT_SETTINGS);
+  graphFocus = null;
+  cal.anchor = todayNum(); cal.sel = todayNum();
+  syncDraft();
+  save(); resetForm(); renderAll();
+  toast('Demo tasks restored.');
+}
+function onClearAll() {
+  if (!state.tasks.length) { toast('There are no tasks to clear.'); return; }
+  if (!confirm('Delete ALL tasks? This cannot be undone (you can bring the samples back with Reset Demo).')) return;
+  state.tasks = [];
+  graphFocus = null;
+  save(); resetForm(); renderAll();
+  toast('All tasks cleared.');
+}
+
+/* ---- simulator controls ---- */
+function onDelayTaskChange() { draft.taskId = $('delayTask').value; updatePending(); }
+function onDelayDaysInput() {
+  draft.days = parseInt($('delayDays').value, 10) || 0;
+  $('delayLabel').textContent = draft.days === 0 ? 'No delay' : plural(draft.days, 'day');
+  updatePending();
+}
+function onRunSim() {
+  const id = $('delayTask').value;
+  const days = parseInt($('delayDays').value, 10);
+  const t = byId(id);
+  if (!t || t.completed || t.fixed) { toast('Choose an open task that does not have a fixed date.', 'error'); return; }
+  if (!(days >= 0 && days <= 3)) { toast('Delay must be between 0 and 3 days.', 'error'); return; }
+  state.settings.delayTaskId = id;
+  state.settings.delayDays = days;
+  syncDraft();
+  save();
+  renderAll();
+  if (days === 0) {
+    toast('The delay is 0 days, so nothing changes. Move the slider above 0.');
+  } else {
+    toast('Simulation updated: "' + t.name + '" slips ' + plural(days, 'day') + '.');
+    $('simResults').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+function onClearSim() {
+  state.settings.delayDays = 0;
+  syncDraft();
+  save();
+  renderAll();
+  toast('Simulation cleared. Showing the original plan.');
+}
+function onCapacity() {
+  const v = parseFloat($('capacity').value);
+  if (!isFinite(v) || v < 1 || v > 16) {
+    toast('Study hours per day must be a number from 1 to 16.', 'error');
+    $('capacity').value = state.settings.capacity;
+    return;
+  }
+  state.settings.capacity = v;
+  save(); renderAll();
+}
+
+/* ---- dependency map clicks ---- */
+function toggleGraphFocus(id) {
+  graphFocus = (graphFocus === id) ? null : id;
+  renderAll();
+}
+function onGraphClick(e) {
+  const node = e.target.closest('.gnode');
+  if (node) { toggleGraphFocus(node.getAttribute('data-id')); return; }
+  if (e.target.closest('svg') && graphFocus) { graphFocus = null; renderAll(); }
+}
+function onGraphKey(e) {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const node = e.target.closest('.gnode');
+  if (!node) return;
+  e.preventDefault();
+  toggleGraphFocus(node.getAttribute('data-id'));
+}
+
+/* =====================================================================
+   14. START-UP
+   ===================================================================== */
+function init() {
+  drawBrandMark();
+  $('fPriority').innerHTML = PRIORITIES.map(p => '<option>' + p + '</option>').join('');
+  $('fCategory').innerHTML = CATEGORIES.map(c => '<option>' + c + '</option>').join('');
+  $('fPriority').value = 'Medium';
+  $('fCategory').value = 'Assignment';
+
+  // First visit: load sample tasks. Later visits: restore what was saved.
+  if (!load()) {
+    state.tasks = sampleTasks();
+    state.settings = Object.assign({}, DEFAULT_SETTINGS);
+    save();
+  }
+  ensureDelayTask();
+  syncDraft();
+
+  // Navigation: any element with data-view switches section.
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-view]');
+    if (el) showView(el.getAttribute('data-view'));
+  });
+  // Dashboard "Open" buttons jump to the task form in edit mode.
+  $('view-dashboard').addEventListener('click', e => {
+    const el = e.target.closest('[data-action="open-task"]');
+    if (!el) return;
+    showView('tasks');
+    startEdit(el.getAttribute('data-id'));
+  });
+
+  $('taskForm').addEventListener('submit', onSubmit);
+  $('cancelEditBtn').addEventListener('click', resetForm);
+  $('fCategory').addEventListener('change', () => { if ($('fCategory').value === 'Exam') $('fFixed').checked = true; });
+  $('taskList').addEventListener('click', onTaskListClick);
+  $('taskList').addEventListener('change', onTaskListChange);
+  $('resetDemoBtn').addEventListener('click', onResetDemo);
+  $('clearBtn').addEventListener('click', onClearAll);
+
+  $('delayTask').addEventListener('change', onDelayTaskChange);
+  $('delayDays').addEventListener('input', onDelayDaysInput);
+  $('runSimBtn').addEventListener('click', onRunSim);
+  $('clearSimBtn').addEventListener('click', onClearSim);
+  $('capacity').addEventListener('change', onCapacity);
+
+  $('graph').addEventListener('click', onGraphClick);
+  $('graph').addEventListener('keydown', onGraphKey);
+
+  // Calendar: all clicks inside the Calendar section are handled in one place.
+  $('view-calendar').addEventListener('click', onCalendarClick);
+  $('calProjected').addEventListener('change', () => {
+    cal.showProjected = $('calProjected').checked;
+    renderCalendar(computeContext());
+  });
+
+  let startView = 'dashboard';
+  try { startView = localStorage.getItem(VIEW_KEY) || 'dashboard'; } catch (e) { /* ignore */ }
+  renderAll();
+  showView(startView);
+}
+init();
+
+})();
+</script>
+</body>
+</html>
